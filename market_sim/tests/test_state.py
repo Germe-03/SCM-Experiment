@@ -92,6 +92,56 @@ def test_takeover_merges_and_antitrust_blocks_dominant_buyers():
     assert any(e["event"] == "takeover_blocked" for e in state.events)
 
 
+@pytest.mark.parametrize("partner_revenue, expected", [(None, 0.1), (40.0, 0.5), (90.0, 1.0)])
+def test_takeover_bloc_counts_each_firm_once_in_target_market(monkeypatch, partner_revenue, expected):
+    runner, _ = build_runner(1, 0, days_per_year=10)
+    state = runner.start()
+    env, actor = runner.env, runner.state_actor
+    buyer = runner.network.firm("factory_01")
+    target = runner.network.firm("softdrink_01")
+    partner = runner.network.firm("softdrink_02")
+    outside = runner.network.firm("winery_01")
+    env.runtimes[buyer.id].cash = 1e12
+    env.runtimes[target.id].consecutive_loss_years = 5
+    runner.config.state.takeover_bid_probability = 1.0
+    runner.config.state.block_share = expected
+    runner.config.state.max_takeovers_per_stage = 1
+    runner.holdings.stakes = {}
+    revenue = {f.id: 0.0 for s in runner.network.stages for f in s.firms}
+    revenue.update({buyer.id: 950.0, "factory_02": 50.0, target.id: 10.0,
+                    partner.id: partner_revenue or 0.0, "softdrink_03": 90.0 - (partner_revenue or 0.0),
+                    outside.id: 100.0, "wholesaler_01": 100.0})
+    if partner_revenue is not None:
+        for sub in (partner, outside):
+            assert runner.holding_groups.acquire(runner, state, buyer, sub, price=0.0, year=1, day=1)
+        env.runtimes["winery_02"].active = False
+        runner.holdings.stakes = {
+            (buyer.id, firm_id): runner.config.holdings.antitrust_stake
+            for firm_id in (buyer.id, target.id, partner.id, outside.id,
+                            "wholesaler_01", "winery_02", "missing_firm")
+        }
+    state.summaries.append(_summaries(runner, revenue))
+    boost_profit(state, only={buyer.id})
+    shares = {}
+
+    def capture_shares(runner, state, stage, active, share, year, day):
+        if stage == "factory":
+            shares.update(share)
+
+    monkeypatch.setattr(actor, "_break_up", capture_shares)
+    state.events.clear()
+    blocked_before = actor.stats["takeovers_blocked"]
+
+    actor.takeovers(runner, state)
+
+    group = runner.holding_groups.group_of(buyer.id)
+    assert group is not None and target.id in group.subs
+    assert not any(e["event"] == "takeover_blocked" for e in state.events)
+    assert actor.stats["takeovers_blocked"] == blocked_before
+    assert shares[buyer.id] == pytest.approx(expected)
+    assert 0.0 <= shares[buyer.id] <= 1.0
+
+
 def test_dominant_firm_must_sell_a_site():
     runner, state = _runner()
     actor = runner.state_actor

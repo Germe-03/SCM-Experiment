@@ -273,6 +273,7 @@ class StateActor:
         runner.takeover_offers = offers  # rebuilt every year; player firms never appear (the game handles them)
         for stage in [*STAGES, *EXTRA_STAGES]:
             active = [f for f in runner.network.firms_in(stage) if env.runtimes[f.id].active and f.id in summaries]
+            firms_by_id = {f.id: f for f in active}
             # Producers compete within their category (beer, wine, spirits), not across all drinks.
             group = (lambda f: f.category) if stage == "factory" else (lambda f: "all")
             totals: dict[str, float] = {}
@@ -318,15 +319,15 @@ class StateActor:
                     key=lambda f: (-env.runtimes[f.id].cash, f.id),
                 )
                 for buyer in buyers:
-                    # Across categories (brewery buys soft drinks) the markets do not overlap.
-                    combined = share[buyer.id] + (share[target.id] if buyer.category == target.category else 0.0)
+                    # Count each bloc member once in the target's market.
+                    members = {buyer.id, target.id}
                     holdings = getattr(runner, "holdings", None)
                     if holdings is not None:
-                        # Phase 10: big stakes count like own market share.
-                        combined += sum(share.get(t, 0.0) for t in holdings.antitrust_partners(buyer.id) if t != target.id)
+                        members.update(holdings.antitrust_partners(buyer.id))
                     if groups is not None and groups.group_of(buyer.id) is not None:
-                        combined += sum(share.get(t, 0.0) for t in groups.group_of(buyer.id).subs
-                                        if t not in (buyer.id, target.id))
+                        members.update(groups.group_of(buyer.id).subs)
+                    combined = sum(share[m] for m in members
+                                   if m in share and group(firms_by_id[m]) == group(target))
                     if combined > cfg.block_share and stage not in EXTRA_STAGES:
                         self.stats["takeovers_blocked"] += 1
                         state.events.append({"year": year, "day": day, "firm": buyer.id, "event": "takeover_blocked",
