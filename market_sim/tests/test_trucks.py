@@ -1,5 +1,9 @@
 """Phase 53: truck fleets, used-truck trade and dealers."""
 
+from collections import Counter
+
+import pytest
+
 from market_sim.run import build_runner
 from market_sim.trucks import Truck
 
@@ -67,3 +71,81 @@ def test_capacity_limits_own_shipping_and_export():
     assert trucks.try_ship("f", 20)
     assert not trucks.try_ship("f", 10)
     assert trucks.export()["enabled"]
+
+
+def test_dealer_choice_shares_sales_and_favours_cheaper_offers():
+    runner, state, trucks = make()
+    cheap, dear = list(trucks.dealers.values())[:2]
+    trucks.dealers = {d.id: d for d in (cheap, dear)}
+    cheap.margin, dear.margin = 0.1, 0.2
+    for dealer in (cheap, dear):
+        dealer.stock_new["klein"] = [
+            Truck(id=f"{dealer.id}_{i}", type="klein", owner=dealer.id) for i in range(2000)
+        ]
+    rng_state = trucks.rng.getstate()
+    expected = [trucks._best_offer(runner.env, "klein")[3].id for _ in range(2000)]
+    trucks.rng.setstate(rng_state)
+    actual = []
+    for i in range(2000):
+        truck = trucks.buy_for_carrier(runner.env, state, f"carrier_{i}", "klein", lambda price: None)
+        actual.append(truck.service_dealer)
+    assert actual == expected
+    assert cheap.sold_new_year > dear.sold_new_year > 0
+    expected_share = 1 / (1 + (1.1 / 1.2) ** trucks.DEALER_PRICE_CONCENTRATION)
+    assert cheap.sold_new_year / 2000 == pytest.approx(expected_share, abs=0.04)
+
+
+def test_service_loyalty_only_counts_running_contracts():
+    runner, _, trucks = make()
+    first, second = list(trucks.dealers.values())[:2]
+    trucks.dealers = {d.id: d for d in (first, second)}
+    for dealer in (first, second):
+        dealer.margin = 0.1
+        dealer.stock_new["klein"] = [Truck(id=dealer.id, type="klein")]
+    truck = Truck(id="owned", type="klein", owner="buyer", service_dealer=second.id,
+                  service_until=trucks._year)
+    trucks.fleets["buyer"] = [truck]
+    rng_state = trucks.rng.getstate()
+    loyal = Counter(trucks._best_offer(runner.env, "klein", buyer_id="buyer")[3].id for _ in range(6000))
+    assert loyal[second.id] / 6000 == pytest.approx(1.3 / 2.3, abs=0.025)
+    truck.service_until -= 1
+    trucks.rng.setstate(rng_state)
+    expired = Counter(trucks._best_offer(runner.env, "klein", buyer_id="buyer")[3].id for _ in range(6000))
+    assert expired[second.id] / 6000 == pytest.approx(0.5, abs=0.025)
+    assert loyal[second.id] > expired[second.id]
+
+
+def test_first_truck_in_last_contract_year_is_not_renewed():
+    runner, state, trucks = make()
+    firm = next(f for f in runner._firms() if f.stage == "factory")
+    carriers = runner.env.geography.carriers
+    key = (firm.id, firm.region)
+    carriers.assignment[key] = carriers.post.id
+    carriers.contracts[key] = state.year + 2
+    trucks._restock(runner.env)
+    runner.env.runtimes[firm.id].cash = 1e12
+    shipped = 20 * trucks.days
+    args = (shipped, shipped * 120 * 0.5, shipped * 120 * 5.0)
+    trucks.decide(runner, state, firm, *args, mean_km=120.0)
+    assert not trucks.has_fleet(firm.id)
+    state.year += 1
+    trucks.decide(runner, state, firm, *args, mean_km=120.0)
+    assert trucks.has_fleet(firm.id)
+    assert firm.transport_mode == "own"
+    carriers.year_end(runner, state)
+    assert not any(k[0] == firm.id for k in carriers.contracts)
+    assert not any(k[0] == firm.id for k in carriers.assignment)
+
+
+def test_later_regional_contract_still_blocks_first_truck():
+    runner, state, trucks = make()
+    firm = next(f for f in runner._firms() if f.stage == "factory")
+    carriers = runner.env.geography.carriers
+    for region, remaining in (("zuerich", 1), ("tessin", 2)):
+        carriers.assignment[(firm.id, region)] = carriers.post.id
+        carriers.contracts[(firm.id, region)] = state.year + remaining
+    trucks._restock(runner.env)
+    runner.env.runtimes[firm.id].cash = 1e12
+    shipped = 20 * trucks.days
+    trucks.decide(runner, state, firm, shipped, 0.0, 1e9, mean_km=120.0)
+    assert not trucks.has_fleet(firm.id)

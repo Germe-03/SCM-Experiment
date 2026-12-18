@@ -1,7 +1,11 @@
 import math
 from types import SimpleNamespace
 
+import pytest
+
 from market_sim.leasing import LeasingBook
+from market_sim.environment import FirmRuntime
+from market_sim.trucks import Dealer
 
 
 class FakeRuntime:
@@ -181,10 +185,11 @@ def test_default_bankruptcy():
 def test_return_at_end():
     dealer = FakeDealer("D1", cash=100000.0, margin=0.1)
     book, banking, trucks, env, state, runtime, truck = make_system(
-        cash=100.0, dealers=[dealer]
+        dealers=[dealer]
     )
     offer = make_offer(book, env)
     contract = book.start(env, state, "F1", truck, dealer, offer)
+    runtime.cash = 100.0  # The firm could afford the offer, but cannot buy at maturity.
     state.year = contract["start_year"] + contract["years"]
 
     book.year_end(FakeRunner(env), state)
@@ -247,7 +252,8 @@ def test_dealer_refuses_firm_without_credit_and_profit():
     assert make_offer(book, env) is None
 
 
-def test_merger_transfers_contract_instead_of_default():
+@pytest.mark.parametrize("mode", ["service", "own"])
+def test_merger_transfers_contract_instead_of_default(mode):
     book, banking, trucks, env, state, runtime, truck = make_system()
     trucks.fleets = {"F1": [truck]}
     offer = make_offer(book, env)
@@ -255,9 +261,117 @@ def test_merger_transfers_contract_instead_of_default():
     env.runtimes["F2"] = FakeRuntime(1_000_000.0)
     runtime.active = False
     runner = FakeRunner(env)
+    successor = SimpleNamespace(transport_mode=mode)
+    runner.network = SimpleNamespace(firm=lambda fid: successor)
     runner.stock_market = SimpleNamespace(delisting_reason=lambda r, s, fid: ("merger", "F2"))
     book.year_end(runner, FakeState(2, state.events))
     contract = book.contracts[0]
     assert contract["status"] == "active" and contract["firm"] == "F2"
     assert banking.loss == 0.0
     assert any(e["event"] == "lease_transferred" for e in state.events)
+    assert successor.transport_mode == "own"
+    assert truck.owner == "F2" and truck in trucks.fleets["F2"]
+    switches = [e for e in state.events if e["event"] == "transport_switch"]
+    assert len(switches) == int(mode != "own")
+    if switches:
+        assert switches[0]["firm"] == "F2"
+        assert switches[0]["details"] == "jetzt eigene Flotte"
+    book.year_end(runner, FakeState(2, state.events))
+    assert len([e for e in state.events if e["event"] == "transport_switch"]) == len(switches)
+
+
+def real_dealer_lease():
+    dealer = Dealer('D1', 'Dealer', 0.3, 50e6, 1,
+                    rt=FirmRuntime(initial_cash=50e6, cash=50e6, inventory=0))
+    book, banking, trucks, env, state, _, truck = make_system(dealers=[dealer], bank_loan=False)
+    runtime = FirmRuntime(initial_cash=1e6, cash=1e6, revenue=100.0, inventory=0)
+    runtime.calculate_period_cost(0.0)
+    env.runtimes['F1'] = runtime
+    offer = make_offer(book, env)
+    contract = book.start(env, state, 'F1', truck, dealer, offer)
+    return book, env, state, runtime, dealer, contract
+
+
+def test_dealer_payments_book_interest_and_lessee_cash_is_debited_once():
+    book, env, state, runtime, dealer, contract = real_dealer_lease()
+    borrower_cash, dealer_cash = runtime.cash, dealer.rt.cash
+    for _ in range(30):
+        book.daily(env)
+    pay = contract['monthly']
+    interest = pay - contract['dep_per_month']
+    assert runtime.cash == pytest.approx(borrower_cash - pay)
+    runtime.calculate_period_cost(0.0)
+    dealer.rt.calculate_period_cost(0.0)
+    assert runtime.cash == pytest.approx(borrower_cash - pay)
+    assert dealer.rt.cash == pytest.approx(dealer_cash + pay)
+    assert dealer.cash == pytest.approx(dealer.rt.cash)
+    assert dealer.rt.revenue == pytest.approx(interest)
+    assert dealer.rt.profit == pytest.approx(interest)
+
+
+@pytest.mark.parametrize('proceeds,took_back', [(60000.0, False), (40000.0, True),
+                                               (0.0, False), (80000.0, False)])
+def test_dealer_settlement_books_actual_proceeds_and_profit(proceeds, took_back):
+    book, env, state, runtime, dealer, contract = real_dealer_lease()
+    contract['outstanding'] = 60000.0
+    before = dealer.rt.cash
+    # When the dealer takes stock back, its separate inventory purchase pays proceeds.
+    book._settle(contract, proceeds, dealer_took_back=took_back)
+    assert dealer.rt.profit == 0.0  # The annual report has already closed.
+    assert contract['outstanding'] == 0.0
+    book.daily(env)
+    dealer.rt.calculate_period_cost(0.0)
+    assert dealer.rt.cash == pytest.approx(before + proceeds)
+    assert dealer.rt.profit == pytest.approx(proceeds - 60000.0)
+    assert book._year_stats['losses'] == pytest.approx(max(0, 60000.0 - proceeds))
+
+
+def test_dealer_default_books_recovery_and_loss():
+    book, env, state, runtime, dealer, contract = real_dealer_lease()
+    before = dealer.rt.cash
+    remaining = contract['outstanding']
+    runtime.active = False
+    book.year_end(FakeRunner(env), state)
+    book.daily(env)
+    dealer.rt.calculate_period_cost(0.0)
+    proceeds = 70000.0
+    assert dealer.rt.cash == pytest.approx(before + proceeds)
+    assert dealer.rt.profit == pytest.approx(proceeds - remaining)
+    assert book.history[-1]['losses'] == pytest.approx(remaining - proceeds)
+    assert contract['status'] == 'default'
+
+
+@pytest.mark.parametrize('bank_loan', [False, True])
+def test_offer_rejects_insolvent_firm_even_if_bank_offers(bank_loan):
+    dealer = FakeDealer('D1', cash=50e6, margin=0.3)
+    book, _, _, env, _, runtime, _ = make_system(cash=-1000.0, dealers=[dealer], bank_loan=bank_loan)
+    runtime.profit = 1e6
+    runtime.credit_limit = 1000.0
+    assert make_offer(book, env) is None
+
+
+def test_offer_requires_down_payment_and_one_month_liquidity():
+    book, _, _, env, _, runtime, _ = make_system()
+    offer = make_offer(book, env)
+    required = offer.down_payment + offer.monthly_payment
+    runtime.cash = required - 1.0
+    assert make_offer(book, env) is None
+    runtime.credit_limit = 1.0
+    assert make_offer(book, env) is not None
+
+
+def test_dealer_exposure_includes_new_lease_and_ignores_closed_contracts():
+    dealer = FakeDealer('D1', cash=10e6, margin=0.3)
+    book, _, _, env, _, runtime, _ = make_system(dealers=[dealer], bank_loan=False)
+    runtime.profit = 1.0
+    financed = 180000.0
+    contract = {'kind': 'dealer', 'lessor': 'D1', 'outstanding': 30e6 - financed, 'status': 'active'}
+    book.contracts.append(contract)
+    assert make_offer(book, env).kind == 'dealer'
+    contract['outstanding'] += 1.0
+    assert make_offer(book, env) is None
+    contract['status'] = 'returned'
+    assert make_offer(book, env).kind == 'dealer'
+    # Stale internal cash must not conceal the real firm's debt.
+    dealer.rt = FakeRuntime(-1.0)
+    assert make_offer(book, env) is None

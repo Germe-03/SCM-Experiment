@@ -1102,8 +1102,18 @@ class MarketEnvironment:
         runtime = self.runtimes[firm.id]
         # Forecast from what was actually delivered; order books overstate demand.
         delivered = sum(runtime.shipment_history[-days:])
+        wineries = [
+            self.runtimes[f.id] for f in self.network.firms_in("factory")
+            if f.category == "wine" and not f.importer and self.runtimes[f.id].active
+        ]
+        yearly_demand = sum(sum(rt.shipment_history[-days:]) for rt in wineries)
+        capacity = self._effective_capacity(firm.id) * days
+        # Give entrants and struggling wineries a share of domestic sales.
+        floor = (yearly_demand / len(wineries) * cfg.wine_forecast_floor_share
+                 if yearly_demand > 0 else cfg.wine_entrant_utilization * capacity)
+        forecast = max(delivered, floor)
         yield_factor = max(0.3, self._wine_rng.gauss(1.0, cfg.yield_sd))
-        batch = round(min(self._effective_capacity(firm.id) * days, delivered * cfg.wine_forecast_buffer) * yield_factor)
+        batch = round(min(capacity, forecast * cfg.wine_forecast_buffer) * yield_factor)
         batch = self.affordable_units(firm.id, batch, self.unit_production_cost(firm))
         self._book_production(firm, runtime, batch * self.unit_production_cost(firm, batch))
         self._record_electricity(firm, batch, self.unit_production_cost(firm))

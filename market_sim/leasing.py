@@ -39,6 +39,9 @@ def monthly_payment(financed: float, residual: float, rate: float, years: int) -
 
 
 class LeasingBook:
+    DEALER_LEASE_EXPOSURE_MULTIPLE = 3.0
+    LEASE_PAYMENT_BUFFER_MONTHS = 1.0
+
     def __init__(self, cfg: LeasingConfig | None, banking, trucks,
                  days_per_year: int, seed: int) -> None:
         self.cfg = cfg or LeasingConfig()
@@ -51,6 +54,7 @@ class LeasingBook:
         self.history: list[dict] = []
         self._contract_counter = 0
         self._day = 0
+        self._pending_dealer_results: dict[str, float] = {}
         self._year_stats = {
             "new": 0,
             "income": 0.0,
@@ -66,15 +70,31 @@ class LeasingBook:
             return None
 
         runtime = env.runtimes[firm_id]
+        liquidity = runtime.cash + max(0.0, getattr(runtime, "credit_limit", 0.0))
+        if not runtime.active or liquidity <= 0:
+            return None
         years = max(self.cfg.min_years, min(self.cfg.max_years, round(life_years * 0.5)))
         down = price * self.cfg.down_payment
         financed = price - down
         residual = min(price * self.cfg.residual_share, financed * 0.9)
 
         dealers = self.trucks._active_dealers()
+        exposure = {}
+        for contract in self.contracts:
+            if contract["kind"] == "dealer" and contract["status"] == "active":
+                lessor = contract["lessor"]
+                exposure[lessor] = exposure.get(lessor, 0.0) + contract["outstanding"]
+
+        def available_cash(dealer):
+            rt = getattr(dealer, "rt", None)
+            # Internal cash includes pending stock trades; the firm account includes debt.
+            return max(0.0, min(dealer.cash, rt.cash) if rt is not None else dealer.cash)
+
         candidates = [
             dealer for dealer in dealers
-            if dealer.cash >= max(self.cfg.dealer_self_lease_cash, financed)
+            if available_cash(dealer) >= max(self.cfg.dealer_self_lease_cash, financed)
+            and exposure.get(dealer.id, 0.0) + financed
+            <= self.DEALER_LEASE_EXPOSURE_MULTIPLE * available_cash(dealer)
         ]
         richest = max(candidates, key=lambda dealer: dealer.cash) if candidates else None
         dealer_chosen = (
@@ -122,6 +142,14 @@ class LeasingBook:
                 monthly_payment(financed, residual, annual_rate, years),
             )
 
+        # Cover the down payment and one month's instalment from cash/unused overdraft.
+        def affordable(offer):
+            return offer is not None and liquidity >= (
+                offer.down_payment + self.LEASE_PAYMENT_BUFFER_MONTHS * offer.monthly_payment
+            )
+
+        bank_offer = bank_offer if affordable(bank_offer) else None
+        dealer_offer = dealer_offer if affordable(dealer_offer) else None
         if dealer_chosen and dealer_offer is not None:
             return dealer_offer
         if bank_offer is not None:
@@ -138,11 +166,17 @@ class LeasingBook:
         })
 
     @staticmethod
-    def _dealer_cash(dealer, amount: float, reason: str) -> None:
+    def _dealer_cash(dealer, amount: float, reason: str, profit: float = 0.0) -> None:
         dealer.cash += amount
+        dealer.revenue = getattr(dealer, "revenue", 0.0) + max(0.0, profit)
+        dealer.cogs = getattr(dealer, "cogs", 0.0) + max(0.0, -profit)
         runtime = getattr(dealer, "rt", None)
         if runtime is not None and runtime.active:
-            runtime.adjust_cash(amount, reason)
+            runtime.revenue = getattr(runtime, "revenue", 0.0) + max(0.0, profit)
+            runtime.fixed_cost += max(0.0, -profit)
+            # Only principal is outside profit; do not count income/loss twice on recalculation.
+            runtime.adjust_cash(amount - profit, reason)
+            runtime.cash += profit
 
     def start(self, env, state, firm_id: str, truck, dealer, offer: LeaseOffer) -> dict:
         self._contract_counter += 1
@@ -197,6 +231,12 @@ class LeasingBook:
         return contract
 
     def daily(self, env) -> None:
+        # Settlements happen after annual reports; recognise their result next year.
+        for dealer_id, profit in self._pending_dealer_results.items():
+            dealer = self.trucks.dealers.get(dealer_id)
+            if dealer is not None:
+                self._dealer_cash(dealer, 0.0, "leasing_abrechnung", profit)
+        self._pending_dealer_results.clear()
         self._day += 1
         interval = max(1, round(self.days_per_year / 12))
         if not self.cfg.enabled or self._day % interval != 0:
@@ -210,7 +250,8 @@ class LeasingBook:
                 continue
 
             pay = contract["monthly"]
-            runtime.adjust_cash(-pay, "leasing_rate")
+            # Expense already reduces recalculated cash; debit current cash only once.
+            runtime.cash -= pay
             if hasattr(runtime, "fixed_cost"):
                 setattr(runtime, "fixed_cost", getattr(runtime, "fixed_cost") + pay)
 
@@ -228,7 +269,7 @@ class LeasingBook:
             elif contract["kind"] == "dealer":
                 lessor = self.trucks.dealers.get(contract["lessor"])
                 if lessor is not None:
-                    self._dealer_cash(lessor, pay, "leasing_rate_eingang")
+                    self._dealer_cash(lessor, pay, "leasing_rate_eingang", interest)
 
             self._year_stats["income"] += interest
             self._year_stats["by_kind"][contract["kind"]] += interest
@@ -249,13 +290,13 @@ class LeasingBook:
         elif contract["kind"] == "dealer":
             lessor = self.trucks.dealers.get(contract["lessor"])
             if lessor is not None:
-                if dealer_took_back:
-                    amount = remaining
-                    reason = "leasing_forderung"
-                else:
-                    amount = proceeds
-                    reason = "leasing_verwertung"
-                self._dealer_cash(lessor, amount, reason)
+                # Even on self-return, buy_stock pays the actual proceeds for inventory.
+                self._dealer_cash(lessor, proceeds, "leasing_verwertung")
+                self._pending_dealer_results[lessor.id] = (
+                    self._pending_dealer_results.get(lessor.id, 0.0) + difference
+                )
+            self._year_stats["losses"] += max(0.0, -difference)
+        contract["outstanding"] = 0.0
 
     def _successor(self, runner, state, firm_id: str) -> str | None:
         """Active successor of a firm that left by merger, takeover or holding (else None)."""
@@ -291,6 +332,10 @@ class LeasingBook:
                     self.trucks.fleets.setdefault(successor, []).append(moved or truck)
                     (moved or truck).owner = successor
                     contract["firm"] = successor
+                    firm = runner.network.firm(successor)
+                    if firm.transport_mode != "own":
+                        firm.transport_mode = "own"
+                        self._event(state, successor, "transport_switch", "jetzt eigene Flotte")
                     self._event(state, successor, "lease_transferred",
                                 f"Leasingvertrag von {firm_id} übernommen")
                     continue
@@ -300,21 +345,10 @@ class LeasingBook:
                     self.trucks.remove_truck(firm_id, truck.id)
                 loss = max(0.0, remaining - proceeds)
 
-                if contract["kind"] == "bank":
-                    self.banking.fund_lease(contract["lessor"], -remaining)
-                    self.banking.book_lease_loss(contract["lessor"], loss)
-                    if proceeds > remaining:
-                        self.banking.book_lease_income(
-                            contract["lessor"], proceeds - remaining
-                        )
-                elif contract["kind"] == "dealer":
-                    lessor = self.trucks.dealers.get(contract["lessor"])
-                    if lessor is not None:
-                        self._dealer_cash(lessor, proceeds, "leasing_verwertung")
+                self._settle(contract, proceeds)
 
                 contract["status"] = "default"
                 self._year_stats["defaults"] += 1
-                self._year_stats["losses"] += loss
                 self._event(
                     state,
                     firm_id,

@@ -21,6 +21,7 @@ from market_sim.marketing import Marketing
 from market_sim.holding_groups import HoldingGroups
 from market_sim.holdings import Holdings
 from market_sim.mergers import Mergers
+from market_sim.entry_categories import category_stats, pick_category, short_categories
 from market_sim.stock_market import StockMarket
 from market_sim.laws import LawBook, assess_laws
 from market_sim.labor import LaborMarket
@@ -938,6 +939,7 @@ class SimulationRunner:
         """Draw exactly three numbers per stage, including disabled/full stages."""
         cfg = self.config.market_entry
         archetypes = sorted(FirmPolicy._PRESETS)
+        days = self.config.simulation.days_per_year
         for stage in STAGES:
             roll, archetype_roll, reputation_roll = [self._phase1_rng.random() for _ in range(3)]
             active = [f for f in self.network.firms_in(stage) if self.env.runtimes[f.id].active]
@@ -963,16 +965,21 @@ class SimulationRunner:
 
             if (cfg.shortage_capacity_ratio and stage_capacity < cfg.shortage_capacity_ratio * needed
                     and not cooling("")):
-                # A starved stage attracts a full-size newcomer.
+                # A starved stage permits a newcomer up to full template size.
                 probability, capacity_share, forced = 1.0, 1.0, True
             book = self.env.brand_book
+            short: list[str] = []
+            stats = {}
+            if stage == "factory" and book is not None and book.categories_on:
+                # Real sales of last year per category (theoretical shares overstate e.g. wine).
+                stats = category_stats(self.env, active, book.base_share, self.config.simulation.days_per_year)
             if stage == "factory" and cfg.shortage_capacity_ratio and book.categories_on:
                 # Producers are checked per category: plenty of wine does not replace missing beer.
                 # After a failed entry the category waits a few years before the next forced one.
-                for c, share_c in book.base_share.items():
-                    cap_c = sum(self.env._effective_capacity(f.id) for f in active if f.category == c)
-                    if cap_c < cfg.shortage_capacity_ratio * self.demand.mean * share_c and not cooling(c):
-                        probability, capacity_share, forced = 1.0, 1.0, True
+                short = [c for c in short_categories(stats, book.base_share, self.demand.mean,
+                                                     cfg.shortage_capacity_ratio) if not cooling(c)]
+                if short:
+                    probability, capacity_share, forced = 1.0, 1.0, True
             want_restaurant = False
             if stage == "retailer" and self.config.restaurants.enabled:
                 # Phase 10: too few seats for the out-of-home demand bring a new restaurant.
@@ -1000,14 +1007,36 @@ class SimulationRunner:
                     pool = [f for f in active if f.channel != "restaurant"] or self._store_templates or active
             book = self.env.brand_book
             if stage == "factory" and book is not None and book.categories_on:
-                # Phase 6: a new producer enters the category with the least capacity per demand.
-                supply = {c: 0.0 for c in book.base_share}
-                for f in active:
-                    if f.category in supply:
-                        supply[f.category] += self.env._effective_capacity(f.id)
-                category = min(sorted(supply), key=lambda c: supply[c] / book.base_share[c])
+                # A short category first; else only a category whose producers are well utilised.
+                if short:
+                    category = pick_category({c: stats[c] for c in short}, 0.0) or short[0]
+                else:
+                    category = pick_category(stats, cfg.category_min_utilization)
+                if category is None:
+                    if not forced:
+                        continue
+                    # Fallback (stage shortage): the category with the least capacity per demand share.
+                    category = min(sorted(stats), key=lambda c: stats[c][0] / book.base_share[c])
                 pool = [f for f in active if f.category == category] or active
             template = sorted(pool, key=lambda f: (self.env.runtimes[f.id].cash, f.id))[len(pool) // 2]
+            if stage == "factory" and book is not None and book.categories_on:
+                peer_capacity, peer_sales, has_history = stats[category]
+                entry_need = peer_sales if has_history else self.demand.mean * book.base_share[category]
+                shortage_ratio = cfg.shortage_capacity_ratio
+            else:
+                peers = [f for f in pool if self.env.runtimes[f.id].active]
+                peer_capacity = sum(self.env._effective_capacity(f.id) for f in peers)
+                peer_sales = sum(sum(self.env.runtimes[f.id].shipment_history[-days:]) for f in peers) / days
+                has_history = any(len(self.env.runtimes[f.id].shipment_history) >= days for f in peers)
+                entry_need = guests if want_restaurant else needed
+                shortage_ratio = max(1.0, cfg.shortage_capacity_ratio) if want_restaurant else cfg.shortage_capacity_ratio
+            scale = capacity_share
+            template_capacity = self.env._effective_capacity(template.id)
+            if has_history and template_capacity > 0:
+                target = cfg.founding_size_share * peer_sales
+                if forced:
+                    target = max(target, shortage_ratio * entry_need - peer_capacity)
+                scale = min(capacity_share, max(cfg.min_entry_scale, target / template_capacity))
             if stage == "factory" and book is not None and book.categories_on and template.category != category:
                 template = template.model_copy(update={"category": category, "importer": False})
             self._entry_counters[stage] += 1
@@ -1021,11 +1050,11 @@ class SimulationRunner:
                 "id": f"{stage}_e{counter:02d}", "name": name,
                 "archetype": archetypes[int(archetype_roll * len(archetypes))],
                 "tendency": archetypes[int(archetype_roll * len(archetypes))],
-                "cash": cfg.start_cash_fraction * self._entry_cash[stage],
-                "capacity": max(1, round(template.capacity * capacity_share)),
-                "machine_capacity": max(1, round(template.machine_capacity * capacity_share))
+                "cash": cfg.start_cash_fraction * self._entry_cash[stage] * self.long_run.price_index,
+                "capacity": max(1, round(template.capacity * scale)),
+                "machine_capacity": max(1, round(template.machine_capacity * scale))
                     if template.machine_capacity else 0,
-                "employees": max(1, round(template.employees * capacity_share)),
+                "employees": max(1, round(template.employees * scale)),
                 "reputation": cfg.start_reputation[0] + reputation_roll * (cfg.start_reputation[1] - cfg.start_reputation[0]),
                 "quality_level": template.quality_level * cfg.start_quality_fraction,
                 "inventory": 0, "backlog": 0, "suppliers": [],
@@ -1033,6 +1062,15 @@ class SimulationRunner:
                 "extra_regions": [], "transport_mode": "service" if self.config.trucks.enabled else "own",
             })
             self.add_firm(firm, state)
+            # Runtime cash and operating costs are in real CHF; wages are monthly.
+            yearly_cost = (
+                firm.employees * firm.wage_level * 12 * self.config.costs.personnel_cost_scale
+                + self.env._daily_fixed_cost(firm) * days
+                + 0.5 * self.env._effective_capacity(firm.id) * days * self.env.unit_production_cost(firm)
+            )
+            runtime = self.env.runtimes[firm.id]
+            extra = max(0.0, cfg.start_cash_months / 12 * yearly_cost - runtime.cash)
+            runtime.adjust_cash(extra, "Startkapital")
             self._entry_year[firm.id] = state.year
             if stage == "factory" and firm.category == "wine" and not firm.importer and self.env.brand_book is not None:
                 # Start cash covers the maturation period: no income before the first release.

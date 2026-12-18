@@ -1,5 +1,7 @@
 """Phase 56: truck dealers are firms of their own stage outside the beverage chain."""
 
+import pytest
+
 from market_sim.dashboard_data import build_dashboard_data
 from market_sim.models import EXTRA_STAGES, STAGES
 from market_sim.run import build_runner
@@ -90,3 +92,87 @@ def test_dealer_pays_profit_tax_and_is_listed_on_the_stock_market():
     runner.run_year(state)
     assert dealer.id in runner.stock_market.listed
     assert any(k.startswith("staat:") for k in dealer.rt.cash_flows)
+
+
+@pytest.mark.parametrize("at_bounds", [False, True])
+def test_dealer_margins_follow_new_sales_and_stay_in_bounds(at_bounds):
+    runner, state, trucks = make()
+    while len(trucks.dealers) < 3:
+        trucks._new_dealer(1, 1e6)
+    dealers = list(trucks.dealers.values())[:3]
+    lo, hi = trucks.cfg.dealer_margin
+    middle = (lo + hi) / 2
+    for dealer, sales in zip(dealers, (0, 2, 4)):
+        dealer.margin = middle
+        dealer.sold_new_year = sales
+    dealers[0].sold_used_year = 10  # Used sales do not prevent the new-truck margin cut.
+    if at_bounds:
+        dealers[0].margin, dealers[2].margin = lo, hi
+    inactive = trucks._new_dealer(1, 1e6)
+    inactive.active = False
+    inactive.sold_new_year = 100
+    inactive.margin = middle
+    trucks.finish_year_end(runner, state)
+    assert dealers[0].margin == pytest.approx(lo if at_bounds else middle - 0.01)
+    assert dealers[1].margin == pytest.approx(middle)
+    assert dealers[2].margin == pytest.approx(hi if at_bounds else middle + 0.005)
+    assert inactive.margin == middle
+    assert [d.sold_prev_new for d in dealers] == [0, 2, 4]
+
+
+@pytest.mark.parametrize("profitable, expected_entry", [(False, False), (True, True)])
+def test_voluntary_dealer_entry_requires_positive_mean_profit(monkeypatch, profitable, expected_entry):
+    runner, state, trucks = make()
+    trucks.cfg = trucks.cfg.model_copy(update={"dealer_entry_probability": 1.0})
+    monkeypatch.setattr(trucks.rng, "random", lambda: 0.0)
+    if profitable:
+        for dealer in trucks.dealers.values():
+            dealer.revenue = 1e9
+            dealer.rt.revenue = 1e9
+    before = len(trucks._active_dealers())
+    trucks.finish_year_end(runner, state)
+    assert len(trucks._active_dealers()) == before + int(expected_entry)
+
+
+def test_minimum_dealer_entry_even_when_market_loses_money():
+    runner, state, trucks = make()
+    for dealer in list(trucks.dealers.values())[1:]:
+        dealer.active = False
+    trucks.cfg = trucks.cfg.model_copy(update={"dealer_entry_probability": 0.0})
+    trucks.finish_year_end(runner, state)
+    assert len(trucks._active_dealers()) == trucks.DEALER_MIN_ACTIVE == 2
+
+
+def test_interest_losses_count_annual_firm_result_and_force_exit():
+    from types import SimpleNamespace
+
+    runner, state, trucks = make()
+    dealer = next(iter(trucks.dealers.values()))
+    # Past gains must not hide annual losses; internal trading remains profitable.
+    dealer.rt.revenue = 1e9
+    limit = max(trucks.DEALER_EXIT_LOSS_YEARS, trucks.cfg.dealer_exit_loss_years)
+    for year in range(1, limit + 1):
+        state.year = year
+        dealer.revenue = 10e6
+        dealer.rt.interest_cost += 20e6
+        state.annual_reports.append({dealer.id: SimpleNamespace(year=year, profit=-10e6)})
+        trucks.finish_year_end(runner, state)
+        assert dealer.loss_years == year
+        assert dealer.active is (year < limit)
+    assert not dealer.rt.active
+    assert dealer.stock_total() == 0
+    assert sum(e['event'] == 'truck_dealer_exit' and e['firm'] == dealer.id
+               for e in state.events) == 1
+
+
+def test_firm_interest_losses_prevent_voluntary_dealer_entry(monkeypatch):
+    runner, state, trucks = make()
+    trucks.cfg = trucks.cfg.model_copy(update={'dealer_entry_probability': 1.0})
+    monkeypatch.setattr(trucks.rng, 'random', lambda: 0.0)
+    for dealer in trucks.dealers.values():
+        dealer.revenue = dealer.rt.revenue = 10e6
+        dealer.rt.interest_cost = 20e6
+    before = len(trucks.dealers)
+    trucks.finish_year_end(runner, state)
+    assert len(trucks.dealers) == before
+    assert all(d.loss_years == 1 for d in trucks.dealers.values())

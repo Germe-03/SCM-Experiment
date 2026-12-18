@@ -50,6 +50,7 @@ class Dealer:
     storage_cost: float = 0.0
     operating_cost: float = 0.0
     profit: float = 0.0
+    firm_profit_mark: float = 0.0
     loss_years: int = 0
     # Phase 56: the dealer is a firm; its cash flows reach the firm's accounts on the next day.
     rt: object = None
@@ -125,9 +126,11 @@ class TruckMarket:
     # Calibration of the dealers (cost factors on the config values, number of active dealers).
     DEALER_OPERATING_FACTOR = 0.5
     DEALER_STORAGE_FACTOR = 0.5
-    DEALER_MIN_ACTIVE = 3
+    DEALER_MIN_ACTIVE = 2
     DEALER_MAX_ACTIVE = 5
     DEALER_EXIT_LOSS_YEARS = 8
+    DEALER_PRICE_CONCENTRATION = 6.0
+    DEALER_SERVICE_BONUS = 0.3
     # Surplus trucks are sold only after this many years in a row without enough base load.
     SURPLUS_YEARS_TO_SELL = 2
 
@@ -381,8 +384,8 @@ class TruckMarket:
 
     # -- interface for the Post and the couriers ------------------------------
     def buy_for_carrier(self, env, state, owner_id: str, type_name: str, pay):
-        """Buy a truck (used first, else new) from the cheapest dealer for a carrier; ``pay(price)`` books it."""
-        offer = self._best_offer(env, type_name, prefer_used=True)
+        """Buy a truck (used first, else new) for a carrier; ``pay(price)`` books it."""
+        offer = self._best_offer(env, type_name, prefer_used=True, buyer_id=owner_id)
         if offer is None:
             return None
         price, _, _, dealer, used, source = offer
@@ -587,9 +590,8 @@ class TruckMarket:
                     f"{label} (Alter {truck.age}) als Occasion verkauft an {dealer.name}, {chf(price)}")
         return True
 
-    def _best_offer(self, env, type_name: str, prefer_used: bool = False):
-        """Cheapest offer; small firms, newcomers and carriers (``prefer_used``) take used trucks first
-        and up to a higher age."""
+    def _best_offer(self, env, type_name: str, prefer_used: bool = False, buyer_id: str | None = None):
+        """Draw an offer by price and service loyalty; small firms and carriers take used trucks first."""
         cfg = self.cfg
         news, useds = [], []
         life = self.types[type_name].life_years
@@ -603,7 +605,15 @@ class TruckMarket:
                 useds.append((self.value(env, used[0]) * (1 + cfg.dealer_used_margin), 1, dealer.id, dealer, True,
                               used[0]))
         pool = useds if (prefer_used and useds) else news + useds
-        return min(pool, key=lambda o: o[:3]) if pool else None
+        if not pool:
+            return None
+        cheapest = min(offer[0] for offer in pool)
+        loyal = {dealer.id for truck in self.fleets.get(buyer_id, [])
+                 if (dealer := self._contract_dealer(truck)) is not None}
+        weights = [(1.0 if price == cheapest else (cheapest / price) ** self.DEALER_PRICE_CONCENTRATION)
+                   * (1 + self.DEALER_SERVICE_BONUS if dealer.id in loyal else 1.0)
+                   for price, _, _, dealer, _, _ in pool]
+        return self.rng.choices(pool, weights=weights, k=1)[0]
 
     def decide(self, runner, state, firm, shipped: float, own_variable: float, service_cost: float,
                mean_km: float | None = None) -> None:
@@ -641,8 +651,9 @@ class TruckMarket:
             else:
                 surplus.append(truck)
         carriers = getattr(runner.env.geography, "carriers", None)
-        locked = not fleet and carriers is not None and carriers.service_locked(firm.id, state.year)
-        # Phase 54: a running transport contract with the Post or a courier is respected (no first truck).
+        # Plan next year's first truck in the last contract year. Later courier renewal
+        # skips firms that have switched to an own fleet.
+        locked = not fleet and carriers is not None and carriers.service_locked(firm.id, state.year + 1)
         plan: list[str] = []
         while shipped > 0 and not locked and len(plan) < cfg.max_new_trucks_per_firm_year:
             remaining = base_load - covered
@@ -674,7 +685,7 @@ class TruckMarket:
                 if bought >= cfg.max_new_trucks_per_firm_year:
                     break
                 small = not fleet or runtime.cash < self.LEASE_CASH_MULTIPLE * self.list_price(env, type_name)
-                offer = self._best_offer(env, type_name, prefer_used=small)
+                offer = self._best_offer(env, type_name, prefer_used=small, buyer_id=firm.id)
                 if offer is None:
                     continue
                 price, _, _, dealer, used, source = offer
@@ -722,7 +733,10 @@ class TruckMarket:
                 if truck.service_dealer and truck.service_until >= state.year:
                     contracts[truck.service_dealer] = contracts.get(truck.service_dealer, 0) + 1
         exit_years = max(cfg.dealer_exit_loss_years, self.DEALER_EXIT_LOSS_YEARS)
-        for dealer in self._active_dealers():
+        active = self._active_dealers()
+        mean_sales = sum(d.sold_new_year for d in active) / len(active) if active else 0.0
+        lo, hi = cfg.dealer_margin
+        for dealer in active:
             # Stock that stays too long is scrapped (write-off at the purchase price plus disposal cost).
             for pile in [dealer.stock_used] + list(dealer.stock_new.values()):
                 for truck in [t for t in pile if state.year - t.stock_since > self.STOCK_MAX_YEARS]:
@@ -736,7 +750,19 @@ class TruckMarket:
             dealer.operating_cost = cfg.dealer_operating_cost * self.DEALER_OPERATING_FACTOR * index
             dealer.book_fixed(dealer.storage_cost + dealer.operating_cost)
             dealer.profit = dealer.revenue - dealer.cogs - dealer.storage_cost - dealer.operating_cost
+            if dealer.rt is not None:
+                # Runtime profit is cumulative; use the same annual result as the reports.
+                reports = getattr(state, "annual_reports", [])
+                report = reports[-1].get(dealer.id) if reports else None
+                dealer.profit = (report.profit if report is not None and report.year == state.year
+                                 else dealer.rt.profit - dealer.firm_profit_mark)
+                dealer.firm_profit_mark = dealer.rt.profit
             dealer.loss_years = dealer.loss_years + 1 if dealer.profit < 0 else 0
+            if dealer.sold_new_year == 0:
+                dealer.margin -= 0.01
+            elif dealer.sold_new_year > mean_sales:
+                dealer.margin += 0.005
+            dealer.margin = min(hi, max(lo, dealer.margin))
             self.dealer_history.append({
                 "year": state.year, "dealer": dealer.id, "name": dealer.name, "margin": round(dealer.margin, 4),
                 "cash": round(dealer.cash, 2), "stock_new": sum(len(v) for v in dealer.stock_new.values()),
@@ -761,7 +787,7 @@ class TruckMarket:
         mean_profit = sum(d.profit for d in active) / len(active) if active else 0.0
         if len(active) < self.DEALER_MIN_ACTIVE or (
                 len(active) < self.DEALER_MAX_ACTIVE
-                and u < cfg.dealer_entry_probability * (1.0 if mean_profit > 0 else 0.3)):
+                and mean_profit > 0 and u < cfg.dealer_entry_probability):
             lo, hi = cfg.dealer_margin
             dealer = self._new_dealer(state.year + 1, cfg.dealer_start_cash * index, lo + v * (hi - lo))
             self._event(state, dealer.id, "truck_dealer_entry", f"{dealer.name} startet als Lastwagenhändler")

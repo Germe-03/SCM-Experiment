@@ -17,10 +17,24 @@ Heute ist das Ausland eine Blackbox (`CategoriesConfig.exports` mit share/fx_ela
 
 ## 2. Bekannte offene Punkte
 
-- **Eigene Lastwagen:** Nur 7 bis 14 Firmen haben eigene Lastwagen (Seed 0).
-- **Lastwagenhändler:** 3 bis 5 aktiv, Werkstatt bringt 403 Mio. Umsatz über 50 Jahre, aber alle Händler zusammen machen über 50 Jahre 7 Mio. Verlust. Nur 14 Occasionen verkauft.
-- **Wein:** Nur noch 3 Neueintritte statt fast jährlich; zwei davon geben nach 3 bis 4 Jahren auf. Domaine Lavaux SA scheidet in Jahr 48 aus.
-- **Leasing:** Übergabe an eine Nachfolgefirma bei Fusion oder Übernahme ist nur im Test geprüft.
+Behoben am 16.12.2026 (gemessen über 50 Jahre mit den Seeds 0 bis 2):
+
+- Neue Weingüter ernteten nie etwas, weil sich die Ernte nach den Auslieferungen des Vorjahres richtete. Jetzt gibt es eine Untergrenze, und alle Eintritte machen Umsatz.
+- Die Lastwagenkäufe verteilen sich auf die Händler: Der grösste Händler hat noch 23 bis 28 % statt 34 bis 64 %. Die Marge passt sich an. Händlereintritte gibt es nur noch, wenn der Markt Gewinn abwirft.
+- Ein erster Lastwagen ist jetzt schon im letzten Jahr eines Kuriervertrags möglich. Mit eigener Flotte sind es 15 bis 24 Firmen statt 10 bis 22.
+- Die Leasingrate wurde der Firma doppelt abgezogen. Händler gehen jetzt nach ihrem echten Ergebnis inklusive Zinsen ein. Es gibt eine Obergrenze für das Leasingvolumen pro Händler. Eine Leasingübernahme setzt die Firma auf «eigene Flotte».
+
+Behoben am 18.12.2026:
+
+- Die Kartellprüfung bei Übernahmen (`state.py`) zählte Anteile aus verschiedenen Branchen zusammen und manche Firmen doppelt, so dass bis zu 146 % «gemeinsamer Marktanteil» herauskamen. Jetzt zählt der Anteil von Käufer, Ziel, Beteiligungen ab 25 % und Holding-Töchtern im Markt des Ziels, jede Firma einmal. In den Läufen kommt kein Wert über 100 % mehr vor. Fusionen (nur gleiche Branche) und die Holding-Prüfung waren nicht betroffen. Die Holding-Prüfung rechnet bei Fabriken aber über alle Getränke statt je Branche; das ist uneinheitlich, aber kein Fehler über 100 %.
+
+Noch offen:
+
+- **Fabrik-Eintritte allgemein (erledigt 18.12.):** Neue Firmen starten so gross wie die Marktlücke (5 % der Branchen- bzw. Stufenverkäufe, mindestens 5 % der Vorlage; erzwungene Eintritte mindestens die Lücke) statt als halbe Kopie einer grossen Firma. Das Startkapital deckt 6 Monate der eigenen Kosten (`founding_size_share`, `min_entry_scale`, `start_cash_months`). 50 Jahre, Seeds 0/1/2: Fabrik-Konkurse in den ersten 4 Jahren 6/1/0 → 0/0/0, Fabrik-Konkurse total 12/3/2 → 3/2/1, Fabrik-Eintritte 17/8/7 → 8/12/4. Neue Läden werden dadurch sehr klein (Kapazität 1–3 im Feld `capacity`); ob das in der Praxis sinnvoll ist, ist ungeprüft.
+- **Systemgewinn:** Nach der Eintrittsgrösse vom 18.12. 330/406/328 Mrd (vorher 256/266/225), nach dem Kartell-Fix 273/337/264 Mrd. Die Läufe weichen ab Jahr 4–6 ab; danach sind Kundenpreise und Fabrik-Konzentration (HHI) meist etwas tiefer. Die Schwankung von Änderung zu Änderung ist gross. Wohl vor allem weniger Konkurse und weniger Kapital in Fehlgründungen; nicht im Detail geprüft.
+- **Leasing-Ausfälle:** nach dem 18.12. 7/3/3 (vorher 29/16/7). Kein offener Punkt mehr, solange es so bleibt.
+- **Lastwagenhändler:** zusammen weiterhin etwa ±0 über 50 Jahre (18.12.: +20, −18, −62 Mio.).
+- **Eigene Lastwagen:** Das Ziel von 20 bis 30 Firmen wird nur teilweise erreicht (18.12., Jahr 50: 29, 26, 19).
 - **F&E-Baum und Händler-Karte:** nur mit Testdaten geprüft, nicht im Browser.
 
 ## 3. Spielstände als fertiger Zustand (Todo 18.11.2026, nicht begonnen)

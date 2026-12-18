@@ -16,8 +16,12 @@ market_entry:
   max_firms_per_stage: {retailer: 30, wholesaler: 12, distributor: 9, factory: 14}
   start_cash_fraction: 0.5
   start_capacity_fraction: 0.5
+  founding_size_share: 0.05  # Zielkapazitaet als Anteil am Jahresabsatz pro Tag.
+  min_entry_scale: 0.05  # Mindestanteil der Vorlagengroesse, bis zur Eintrittsobergrenze.
+  start_cash_months: 6.0  # Betriebskostenreserve in Monaten.
   start_reputation: [0.40, 0.50]
   start_quality_fraction: 0.9
+  category_min_utilization: 0.75
   names:
     factory_wine: [Lavaux Vins, Rebenhof, Valais Wein, Seeland Kellerei, Chablais Vins, Bündner Herrschaft, Tessiner Weingut, Bielersee Kellerei]
     factory_spirits: [Alpen Destillerie, Jura Brennerei, Säntis Spirituosen, Ticino Distillati, Emmentaler Brennerei, Zuger Kirsch, Appenzeller Destillerie, Rigi Spirituosen]
@@ -478,6 +482,8 @@ categories:
   yield_sd: 0.15
   vintage_quality_slope: 0.3
   wine_forecast_buffer: 1.1
+  wine_forecast_floor_share: 0.6
+  wine_entrant_utilization: 0.5
   fx_start: 1.0
   fx_sd: 0.06
   fx_reversion: 0.3

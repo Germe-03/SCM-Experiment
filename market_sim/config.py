@@ -361,8 +361,8 @@ class SupplierScoreWeights(ConfigModel):
 class MarketEntryConfig(ConfigModel):
     enabled: bool = False
     base_probability: float = Field(default=0.08, ge=0, le=1)
-    # Phase 6: a stage with less capacity than this multiple of daily demand gets a
-    # full-size entrant for sure (0 switches the rule off).
+    # Phase 6: a stage with less capacity than this multiple of daily demand gets an
+    # entrant for sure, up to full template size (0 switches the rule off).
     shortage_capacity_ratio: float = Field(default=0.0, ge=0)
     margin_threshold: float = 0.05
     margin_slope: float = Field(default=2.0, ge=0)
@@ -374,11 +374,20 @@ class MarketEntryConfig(ConfigModel):
     max_firms_per_stage: dict[str, int] = Field(default_factory=dict)
     start_cash_fraction: float = Field(default=0.5, ge=0)
     start_capacity_fraction: float = Field(default=0.5, gt=0, le=1)
+    # Target daily capacity as a share of peers' sales over the last year.
+    founding_size_share: float = Field(default=0.05, ge=0, le=1)
+    # Smallest template fraction, subject to the entry capacity cap.
+    min_entry_scale: float = Field(default=0.05, gt=0, le=1)
+    # Operating-cost runway, in months, in addition to the cash floor rule.
+    start_cash_months: float = Field(default=6.0, ge=0)
     start_reputation: tuple[float, float] = (0.4, 0.5)
     start_quality_fraction: float = Field(default=0.9, ge=0, le=1)
     names: dict[str, list[str]] = Field(default_factory=dict)
     # After a firm of a stage/category failed, no forced (shortage) entry for this many years.
     forced_entry_cooldown_years: int = Field(default=3, ge=0)
+    # A new producer without shortage only enters a category whose producers sell at least this
+    # share of their capacity (real sales of the last year).
+    category_min_utilization: float = Field(default=0.75, ge=0, le=1)
     # Producers with ageing time (wine) get this share of one maturation period's full-capacity
     # production cost as extra start cash, so the time before the first sale is paid for.
     maturation_start_cash_factor: float = Field(default=0.6, ge=0)
@@ -673,6 +682,8 @@ class CategoriesConfig(ConfigModel):
     yield_sd: float = Field(default=0.15, ge=0)
     vintage_quality_slope: float = Field(default=0.3, ge=0)
     wine_forecast_buffer: float = Field(default=1.1, gt=0)
+    wine_forecast_floor_share: float = Field(default=0.6, ge=0, le=1)
+    wine_entrant_utilization: float = Field(default=0.5, ge=0, le=1)
     fx_start: float = Field(default=1.0, gt=0)
     fx_sd: float = Field(default=0.06, ge=0)
     fx_reversion: float = Field(default=0.3, ge=0, le=1)
