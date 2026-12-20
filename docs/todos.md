@@ -45,3 +45,9 @@ Heute speichert ein Spielstand nur die Eingaben und rechnet beim Laden die ganze
 - **Höchstens 3 Spielstände:** frei belegbar, es können verschiedene Spiele oder verschiedene Stände desselben Spiels sein.
 - **Immer der aktuelle Stand:** Speichern legt den Stand von jetzt ab.
 - Offen bei der Umsetzung: Was passiert beim Speichern, wenn alle 3 Plätze belegt sind (überschreiben mit Rückfrage?), und wie die automatische Sicherung dazu passt.
+
+## 4. Verträge zwischen KI-Firmen (Todo 20.12.2026, nicht begonnen)
+
+Heute gibt es Lieferverträge nur zwischen Spieler und KI-Firma (`market_sim/contracts.py`). KI-Firmen sollen auch untereinander Verträge abschliessen, anpassen, verlängern und kündigen können, entlang der Kette Brauerei → Verteiler → Grosshändler → Detailhändler, auch in Läufen ohne Spieler.
+
+Zu klären: wie oft und mit welchen Mengen KI-Firmen Verträge eingehen, damit feste Partner neue Firmen nicht vom Markt aussperren; Anzeige im Dashboard (z.B. Vertragsnetz unter Kette und in den Firmendetails).
