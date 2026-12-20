@@ -64,10 +64,10 @@ Vorschlag:
 
 Folge: Nachfrage, Kredite und Börse ändern sich, alte Spielstände laden nicht mehr gleich.
 
-## 6. Dashboard: Holdings und Töchter kompakter (Todo 20.12.2026, nicht begonnen)
+## 6. Dashboard: Holdings und Töchter kompakter (erledigt 20.12.2026)
 
 Der Bereich «Holdings und Töchter» (Reiter Firmen, `dashboard_holdings.js`) ist zu gross und die einzelnen Kästchen wirken unruhig. Idee: eine Tabelle mit einer Zeile pro Holding (Name, seit, Anzahl Töchter, Umsatz, Gewinn, Kasse, Knopf «Diagramme»), Töchter per Klick aufklappbar.
 
-## 7. F&E-Baum in den Firmendetails: Patente verständlich anzeigen (Todo 20.12.2026, nicht begonnen)
+## 7. F&E-Baum in den Firmendetails: Patente verständlich anzeigen (erledigt 20.12.2026)
 
 Im Forschungsbaum einer Firma steht «offen» (= diese Firma hat die Stufe nicht erforscht) zusammen mit «Patent abgelaufen (Jahr 16)». Das Patent gehörte aber einer anderen Firma, das ist nicht ersichtlich. Anzeigen, wem das Patent gehörte (z.B. «Patent von X, abgelaufen Jahr 16»), und fremde Patente optisch von eigenen trennen (`dashboard_rnd.js`, `rndTreeSvg`).

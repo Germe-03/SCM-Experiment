@@ -7,7 +7,7 @@ function holdingSuccessorName(id){
  const group=(D.holding_groups||[]).find(g=>String(g.holding)===String(id));
  return group?.name||fname(id)
 }
-(function(){if(typeof document==='undefined')return;const st=document.createElement('style');st.textContent='.hg-flash{outline:3px solid var(--accent,#2b6cb0);transition:outline .4s}.hg-card{border:1px solid var(--line,#ddd);border-radius:8px;padding:10px 12px;margin:0 0 10px}.hg-card h4{margin:0 0 4px}.hg-card .hint{margin:2px 0 6px}.hg-old{margin:6px 0}.hg-old summary{cursor:pointer}.hg-gen{display:grid;grid-template-columns:repeat(auto-fill,minmax(440px,1fr));gap:12px}.hg-card .table-wrap{overflow:visible;border:0}.hg-card table{width:100%;table-layout:fixed;font-size:13px}.hg-card th,.hg-card td{padding:6px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hg-card th:first-child,.hg-card td:first-child{width:38%}';document.head.appendChild(st)})();
+(function(){if(typeof document==='undefined')return;const st=document.createElement('style');st.textContent='.hg-flash{outline:3px solid var(--accent,#2b6cb0);transition:outline .4s}.hg-card{border:1px solid var(--line,#ddd);border-radius:8px;padding:10px 12px;margin:0 0 10px}.hg-card h4{margin:0 0 4px}.hg-card .hint{margin:2px 0 6px}.hg-old{margin:6px 0}.hg-old summary{cursor:pointer}.hg-gen{display:grid;grid-template-columns:repeat(auto-fill,minmax(440px,1fr));gap:12px}.hg-card .table-wrap{overflow:visible;border:0}.hg-card table{width:100%;table-layout:fixed;font-size:13px}.hg-card th,.hg-card td{padding:6px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hg-card th:first-child,.hg-card td:first-child{width:38%}.hg-table{width:100%;font-size:13px}.hg-table th,.hg-table td{padding:5px 8px;white-space:nowrap}.hg-row{cursor:pointer}.hg-row:hover{background:rgba(127,127,127,.08)}.hg-arrow{display:inline-block;width:1em;opacity:.7}.hg-btns{text-align:right}.hg-mini{padding:2px 8px;font-size:12px}.hg-subs>td{padding:0 0 8px 28px!important;background:rgba(127,127,127,.05)}.hg-subtable{width:100%;font-size:12.5px}.hg-subtable th,.hg-subtable td{padding:3px 8px}';document.head.appendChild(st)})();
 function hgFirmLink(id,label){
  if(typeof firm==='function'&&firm(id))return '<a href="#" class="click" data-firm="'+esc(id)+'">'+esc(label||fname(id))+'</a>';
  return '<a href="#" class="click" data-hg-goto="'+esc(id)+'">'+esc(label||holdingSuccessorName(id))+'</a>'
@@ -17,36 +17,43 @@ function hgSubGroup(id){return (D.holding_groups||[]).find(g=>(g.subs||[]).some(
 function hgGoto(holdingId,prefix){
  const g=hgGroupOf(holdingId);if(!g)return;
  const el=document.getElementById('hg-g-'+(prefix||'firms')+'-'+g.holding);if(!el)return;
- const det=el.closest('details');if(det)det.open=true;
+ const det=el.closest('details');if(det)det.open=true;hgToggle(el.id,true);
  el.scrollIntoView({block:'center',behavior:'smooth'});el.classList.add('hg-flash');setTimeout(()=>el.classList.remove('hg-flash'),2000)
 }
 function hgWire(box,prefix){
  wireFirmLinks(box);
  box.querySelectorAll('[data-hg-goto]').forEach(a=>{a.onclick=e=>{e.preventDefault();e.stopPropagation();hgGoto(a.dataset.hgGoto,prefix)}})
+ box.querySelectorAll('tr[data-hg-toggle]').forEach(r=>{r.onclick=e=>{if(e.target.closest('a,button'))return;hgToggle(r.dataset.hgToggle)}})
 }
-function hgCard(g,prefix,mode){
- const subs=g.subs||[],active=g.status==='active';
- const status=active?'aktiv seit Jahr '+esc(g.founded_year):'aufgelöst in Jahr '+esc(g.dissolved_year)+(g.successor?', Nachfolger: '+hgFirmLink(g.successor):'');
- const total=subs.filter(s=>s.active).reduce((a,s)=>({r:a.r+(s.revenue??0),p:a.p+(s.profit??0)}),{r:0,p:0});
- let h='<section class="hg-card holding-block" id="hg-g-'+prefix+'-'+esc(g.holding)+'"><h4>'+(typeof firm==='function'&&firm(g.holding)?hgFirmLink(g.holding,g.name):esc(g.name))+' <button type="button" class="btn" data-hg-popup="'+esc(g.holding)+'">Diagramme</button></h4>';
- h+='<p class="hint">'+status+' · Kasse der Holding '+chf(g.cash??0)+(active?' · Töchter zusammen: Umsatz '+chf(total.r)+', Gewinn '+chf(total.p):'')+'</p>';
- if(mode==='stocks'){
-  h+='<p class="hint">Kürzel '+esc(fname(g.listing_id))+' (Kurs wird als Holding fortgeführt)</p>';
-  if(hasStockPrices(g.listing_id))h+='<button class="btn" data-hg-stock="'+esc(g.listing_id)+'">Kurs vergleichen</button> '
- }
- if(subs.length){
-  h+='<div class="table-wrap"><table><thead><tr><th>Tochter</th><th class="num">Umsatz</th><th class="num">Gewinn</th><th class="num">Kasse</th></tr></thead><tbody>'+subs.map(s=>'<tr class="click" data-firm="'+esc(s.firm)+'"><td>'+esc(s.name)+(s.active?'':' <span class="hint">(ausgeschieden)</span>')+'</td><td class="num">'+chf(s.revenue??0)+'</td><td class="num">'+chf(s.profit??0)+'</td><td class="num" title="Reserve '+esc(chf(s.reserve??0))+', Mindestreserve '+esc(chf(s.reserve_floor??0))+'">'+chf(s.cash??0)+'</td></tr>').join('')+'</tbody></table></div>'
- }else h+='<p class="hint">Keine Töchter.</p>';
- return h+'</section>'
+function hgRow(g,prefix,mode){
+ const subs=g.subs||[],active=g.status==='active',act=subs.filter(s=>s.active);
+ const total=act.reduce((a,s)=>({r:a.r+(s.revenue??0),p:a.p+(s.profit??0)}),{r:0,p:0});
+ const id='hg-g-'+prefix+'-'+esc(g.holding);
+ const name=(typeof firm==='function'&&firm(g.holding)?hgFirmLink(g.holding,g.name):esc(g.name));
+ const since=active?'Jahr '+esc(g.founded_year):'aufgelöst Jahr '+esc(g.dissolved_year)+(g.successor?' → '+hgFirmLink(g.successor):'');
+ let btns='<button type="button" class="btn hg-mini" data-hg-popup="'+esc(g.holding)+'">Diagramme</button>';
+ if(mode==='stocks'&&hasStockPrices(g.listing_id))btns+=' <button type="button" class="btn hg-mini" data-hg-stock="'+esc(g.listing_id)+'">Kurs</button>';
+ let h='<tr class="holding-block hg-row" id="'+id+'" data-hg-toggle="'+id+'"><td><span class="hg-arrow">▸</span> '+name+'</td><td>'+since+'</td><td class="num">'+act.length+(subs.length>act.length?' <span class="hint">(+'+(subs.length-act.length)+' weg)</span>':'')+'</td><td class="num">'+chf(total.r)+'</td><td class="num">'+chf(total.p)+'</td><td class="num">'+chf(g.cash??0)+'</td><td class="hg-btns">'+btns+'</td></tr>';
+ h+='<tr class="hg-subs" data-hg-of="'+id+'" hidden><td colspan="7"><table class="hg-subtable"><thead><tr><th>Tochter</th><th class="num">Umsatz</th><th class="num">Gewinn</th><th class="num">Kasse</th></tr></thead><tbody>'+(subs.length?subs.map(s=>'<tr class="click" data-firm="'+esc(s.firm)+'"><td>'+esc(s.name)+(s.active?'':' <span class="hint">(ausgeschieden)</span>')+'</td><td class="num">'+chf(s.revenue??0)+'</td><td class="num">'+chf(s.profit??0)+'</td><td class="num" title="Reserve '+esc(chf(s.reserve??0))+', Mindestreserve '+esc(chf(s.reserve_floor??0))+'">'+chf(s.cash??0)+'</td></tr>').join(''):'<tr><td colspan="4" class="hint">Keine Töchter.</td></tr>')+'</tbody></table></td></tr>';
+ return h
+}
+function hgTableHtml(list,prefix,mode){
+ return '<div class="table-wrap"><table class="hg-table"><thead><tr><th>Holding</th><th>Seit</th><th class="num">Töchter</th><th class="num">Umsatz Töchter</th><th class="num">Gewinn Töchter</th><th class="num">Kasse Holding</th><th></th></tr></thead><tbody>'+list.map(g=>hgRow(g,prefix,mode)).join('')+'</tbody></table></div>'
+}
+function hgToggle(id,open){
+ const row=document.getElementById(id);if(!row)return;
+ const sub=document.querySelector('tr[data-hg-of="'+id+'"]');if(!sub)return;
+ const show=open===undefined?sub.hidden:open;sub.hidden=!show;
+ const ar=row.querySelector('.hg-arrow');if(ar)ar.textContent=show?'▾':'▸'
 }
 function holdingTable(groups,mode,prefix){
  if(!groups.length)return empty('In diesem Lauf ist keine Holding entstanden.');
  prefix=prefix||mode;
  const act=groups.filter(g=>g.status==='active'),old=groups.filter(g=>g.status!=='active');
  let h='';
- if(act.length)h+='<div class="hg-gen">'+act.map(g=>hgCard(g,prefix,mode)).join('')+'</div>';
+ if(act.length)h+=hgTableHtml(act,prefix,mode);
  else h+='<p class="hint">Keine aktive Holding im gewählten Zeitraum.</p>';
- if(old.length)h+='<details class="hg-old"><summary>Aufgelöste Holdings ('+old.length+')</summary>'+old.map(g=>hgCard(g,prefix,mode)).join('')+'</details>';
+ if(old.length)h+='<details class="hg-old"><summary>Aufgelöste Holdings ('+old.length+')</summary>'+hgTableHtml(old,prefix,mode)+'</details>';
  return h
 }
 function renderHoldingGroups(boxId,mode){

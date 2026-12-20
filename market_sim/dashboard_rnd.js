@@ -112,7 +112,7 @@ function rndTreeSvg(tree,firmId=null,catFilter=null){
     let patentLine='Patent: '+esc(fname(patent.holder))+' bis Jahr '+esc(patent.expires_year);
     if((!firmId||patent.holder!==firmId)&&!(patent.prior_users||[]).includes(firmId)){lines.push(patentLine);patentLine=firmId?'gesperrt':'gesperrt für andere'}
     lines.push(patentLine)
-   }else lines.push('Patent abgelaufen (Jahr '+esc(patent.end_year)+')')
+   }else lines.push((patent.holder?(firmId&&patent.holder===firmId?'eigenes Patent':'Patent von '+esc(fname(patent.holder)))+', ':'Patent ')+'abgelaufen Jahr '+esc(patent.end_year))
   }else if(stage.patentable)lines.push('patentierbar');
   svg+='<g data-stage="'+esc(name)+'" data-tree="'+esc(tree)+'" data-state="'+state+'"'+(expired?' data-patent="expired"':'')+'><rect x="'+pos.x+'" y="'+pos.y+'" width="'+nodeW+'" height="76" rx="9" style="'+style+'"/>'+(expired?'<rect x="'+(pos.x-3)+'" y="'+(pos.y-3)+'" width="'+(nodeW+6)+'" height="82" rx="11" fill="none" stroke="#8b5cf6" stroke-width="2" stroke-dasharray="5 3"/>':'')+'<text x="'+(pos.x+10)+'" y="'+(pos.y+19)+'" fill="var(--ink)" font-size="12">'+esc(label)+'</text>';
   lines.forEach((line,i)=>{svg+='<text x="'+(pos.x+10)+'" y="'+(pos.y+36+i*14)+'" fill="var(--muted)" font-size="11">'+line+'</text>'});
