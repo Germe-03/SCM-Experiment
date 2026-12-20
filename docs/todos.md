@@ -51,3 +51,15 @@ Heute speichert ein Spielstand nur die Eingaben und rechnet beim Laden die ganze
 Heute gibt es Lieferverträge nur zwischen Spieler und KI-Firma (`market_sim/contracts.py`). KI-Firmen sollen auch untereinander Verträge abschliessen, anpassen, verlängern und kündigen können, entlang der Kette Brauerei → Verteiler → Grosshändler → Detailhändler, auch in Läufen ohne Spieler.
 
 Zu klären: wie oft und mit welchen Mengen KI-Firmen Verträge eingehen, damit feste Partner neue Firmen nicht vom Markt aussperren; Anzeige im Dashboard (z.B. Vertragsnetz unter Kette und in den Firmendetails).
+
+## 5. Ruhigerer SNB-Leitzins (Todo 20.12.2026, nicht begonnen)
+
+Heute springt der Leitzins oft für ein einzelnes Jahr hoch oder runter und gleich wieder zurück (`CentralBank.year_end` in `market_sim/banking.py`): Er reagiert nur auf Inflation und Nachfrage des letzten Jahres, und ein Hin und Zurück passt genau in die Grenze «2 Änderungen in 5 Jahren».
+
+Vorschlag:
+1. Langsam annähern: pro Jahr nur etwa ein Drittel des Wegs zum Zielzins, auf 0.25 % gerundet.
+2. Totzone: Abweichung unter 0.25 Prozentpunkte → Zins bleibt.
+3. Kein sofortiges Zurückdrehen: Richtungswechsel frühestens 2 Jahre nach der letzten Änderung (Ausnahme Inflation über 3 %).
+4. Inflation über 2–3 Jahre mitteln statt nur das letzte Jahr.
+
+Folge: Nachfrage, Kredite und Börse ändern sich, alte Spielstände laden nicht mehr gleich.
