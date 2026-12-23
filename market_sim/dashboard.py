@@ -68,13 +68,17 @@ main{max-width:1440px;margin:auto;padding:20px 20px 100px}
 section[role=tabpanel]{display:none}section[role=tabpanel].active{display:block}
 .lead{color:var(--muted);margin:-4px 0 16px;max-width:900px}
 h2{font-size:20px;margin:0 0 6px}h3{font-size:14px;margin:0 0 8px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:18px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
 .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow)}
 .kpi span{display:block;color:var(--muted);font-size:12px}.kpi b{display:block;font-size:22px;margin-top:2px;font-variant-numeric:tabular-nums}
 .kpi small{color:var(--muted)}.up{color:var(--good)}.down{color:var(--bad)}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:16px}
+.grid,.kpis,.card:has(+ .grid),div:has(> .card:last-child):has(+ .grid){margin-bottom:16px}
+.grid{display:flex;flex-wrap:wrap;gap:16px}
+.grid>*{flex:1 1 calc(50% - 8px);min-width:0}
+.grid>.wide{flex-basis:100%}
+.grid>.wide:empty{display:none}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:var(--shadow);min-width:0}
-.card.wide{grid-column:1/-1}.chart{position:relative;height:270px}.card.wide .chart{height:300px}
+.chart{position:relative;height:270px}.card.wide .chart{height:300px}
 .card p.hint{color:var(--muted);font-size:12px;margin:-4px 0 8px}
 .table-wrap{overflow:auto;max-height:560px;border:1px solid var(--line);border-radius:10px}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
@@ -103,7 +107,7 @@ td.num,th.num{text-align:right}tbody tr.click{cursor:pointer}tbody tr.click:hove
 .detail-head{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-bottom:12px}.detail-head h2{margin:0}
 .more{display:block;margin:10px auto 0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
-@media(max-width:900px){.grid,.split{grid-template-columns:1fr}.card.wide{grid-column:auto}main{padding:12px}.bar{padding:10px 12px}}
+@media(max-width:900px){.split{grid-template-columns:1fr}.grid>*{flex-basis:100%}main{padding:12px}.bar{padding:10px 12px}}
 .compare-layout{display:grid;grid-template-columns:280px minmax(0,1fr);gap:20px}.compare-layout>div{min-width:0}.compare-layout .table-wrap{max-height:none;margin-bottom:80px}.compare-layout aside{max-height:760px;overflow:auto}.compare-layout label.firm-choice{display:block;padding:7px 0}.compare-layout input[type=search]{width:100%;margin:8px 0}.best{font-weight:700;background:var(--soft)}.structure svg{min-width:900px;width:100%}.structure svg text{fill:var(--ink)}.structure [data-firm]{cursor:pointer}.structure [data-firm]:focus rect{stroke:var(--ink);stroke-width:3}@media(max-width:900px){.compare-layout{grid-template-columns:1fr}}
 #structure{width:min(1100px,95vw);max-height:90vh;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:20px}#structure::backdrop{background:#0008}
 body:has(dialog[open]){overflow:hidden}
@@ -234,9 +238,7 @@ body:has(dialog[open]){overflow:hidden}
  <div class="grid">
   <div class="card wide" id="fi-pd-card" hidden><h3>Gewinnverwendung (OR)</h3><p class="hint">Verwendung der Jahresgewinne aller Firmen, Summe pro Jahr: gesetzliche Reserve, Dividende netto, Verrechnungssteuer (35 %) und Gewinnvortrag.</p><div class="chart"><canvas id="fi-pd"></canvas></div></div>
   <div class="card"><h3>Cash aller Firmen (ohne Banken)</h3><p class="hint">Summe des Bargelds aller Hersteller, Händler und Kuriere am Jahresende.</p><div class="chart"><canvas id="fi-firm-cash"></canvas></div></div>
- </div>
- <div class="card"><h3>Negativzinsen pro Stufe</h3><div class="chart"><canvas id="fi-negative"></canvas></div></div>
- <div class="grid">
+  <div class="card"><h3>Negativzinsen pro Stufe</h3><div class="chart"><canvas id="fi-negative"></canvas></div></div>
   <div class="card"><h3>Verschuldung pro Stufe</h3><div class="chart"><canvas id="fi-debt"></canvas></div></div>
   <div class="card"><h3>Nettozinsen pro Stufe</h3><div class="chart"><canvas id="fi-interest"></canvas></div></div>
   <div class="card"><h3>Eintritte, Konkurse, Strategiewechsel</h3><div class="chart"><canvas id="fi-churn"></canvas></div></div>
