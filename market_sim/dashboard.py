@@ -127,7 +127,7 @@ td.num,th.num{text-align:right}tbody tr.click{cursor:pointer}tbody tr.click:hove
 .detail-head{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-bottom:12px}.detail-head h2{margin:0}
 .more{display:block;margin:10px auto 0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
-@media(max-width:900px){.split{grid-template-columns:1fr}.grid>*{flex-basis:100%}main{padding:12px}.bar{padding:10px 12px}}
+@media(max-width:900px){.split{grid-template-columns:minmax(0,1fr)}.grid>*{flex-basis:100%}.split>*{min-width:0}main{padding:12px}.bar{padding:10px 12px}}@media(max-width:600px){.tool-text{display:none}.bar{gap:6px;padding:8px}.tools{gap:6px;margin-left:0;flex-wrap:nowrap}.tools label{gap:4px}.tools select,.tools .btn{padding:4px 3px;white-space:nowrap}}
 .compare-layout{display:grid;grid-template-columns:280px minmax(0,1fr);gap:20px}.compare-layout>div{min-width:0}.compare-layout .table-wrap{max-height:none;margin-bottom:80px}.compare-layout aside{max-height:760px;overflow:auto}.compare-layout label.firm-choice{display:block;padding:7px 0}.compare-layout input[type=search]{width:100%;margin:8px 0}.best{font-weight:700;background:var(--soft)}.structure svg{min-width:900px;width:100%}.structure svg text{fill:var(--ink)}.structure [data-firm]{cursor:pointer}.structure [data-firm]:focus rect{stroke:var(--ink);stroke-width:3}@media(max-width:900px){.compare-layout{grid-template-columns:1fr}}
 #structure{width:min(1100px,95vw);max-height:90vh;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:20px}#structure::backdrop{background:#0008}
 body:has(dialog[open]){overflow:hidden}
@@ -145,10 +145,10 @@ body:has(dialog[open]){overflow:hidden}
  <div class="bar">
   <div class="title"><h1>Getränkemarkt Schweiz – Simulation</h1><p id="meta"></p></div>
   <div class="tools">
-   <label>Zeitraum <select id="from" aria-label="Erstes Jahr"></select> bis <select id="to" aria-label="Letztes Jahr"></select></label>
+   <label><span class="tool-text">Zeitraum</span> <select id="from" aria-label="Erstes Jahr"></select> bis <select id="to" aria-label="Letztes Jahr"></select></label>
    <button class="btn" id="reset-range" title="Ganzen Zeitraum zeigen">Alle Jahre</button>
-   <button class="btn" id="search-open" aria-haspopup="dialog" aria-controls="quick-search" aria-keyshortcuts="/ Control+k" title="Suchen (/ oder Strg+K)">Suchen</button>
-   <button class="btn" id="theme" aria-label="Hell oder dunkel umschalten">◐ Darstellung</button>
+   <button class="btn" id="search-open" aria-haspopup="dialog" aria-controls="quick-search" aria-keyshortcuts="/ Control+k" title="Suchen (/ oder Strg+K)">⌕<span class="tool-text"> Suchen</span></button>
+   <button class="btn" id="theme" aria-label="Hell oder dunkel umschalten">◐<span class="tool-text"> Darstellung</span></button>
   </div>
  </div>
  <nav class="tabs" role="tablist" aria-label="Bereiche">
@@ -461,7 +461,7 @@ function navigateView(change){if(restoringView){change();return}rememberView();c
 function showTab(name,focus=false){if(name==='structure'){showTab('firms',focus);renderStructureDialog();return}if(name==='people')name='market';if(name==='transport')name='couriers';if(!tabs.some(b=>b.dataset.tab===name))name='overview';
  if(name==='statements'&&S.tab!==name)S.fsFirm=S.fsYear=null;
  S.tab=name;
- tabs.forEach(b=>{const on=b.dataset.tab===name;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;if(on)document.title=b.textContent+' · Getränkemarkt Schweiz';if(on&&focus)b.focus()});
+ tabs.forEach(b=>{const on=b.dataset.tab===name;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;if(on)document.title=b.textContent+' · Getränkemarkt Schweiz';if(on&&focus)b.focus();if(on&&window.innerWidth<=900){const n=b.parentElement,r=b.getBoundingClientRect(),nr=n.getBoundingClientRect();n.scrollLeft+=r.left-nr.left-(nr.width-r.width)/2}});
  $$('section[role=tabpanel]').forEach(p=>p.classList.toggle('active',p.id==='tab-'+name));render()}
 function openTab(name,focus=false){navigateView(()=>{hideStructure();S.flow=null;if($('#flow').open)$('#flow').close();showTab(name,focus);window.scrollTo({top:0,behavior:'instant'})})}
 function restoreView(index){const v=viewHistory[index];if(!v)return;restoringView=true;viewIndex=index;S.fmFirm=v.fmFirm;S.cmp=[...v.cmp];store.set('cmp',S.cmp);hideStructure();range={...v.range};$('#from').value=range.from;$('#to').value=range.to;S.flow=null;if($('#flow').open)$('#flow').close();showTab(v.tab);if(v.flow)openFlow(v.flow.id,v.flow.year,v.flow.sel);if(v.structure)renderStructureDialog();backState();requestAnimationFrame(()=>{window.scrollTo({top:v.scroll,behavior:'instant'});$('#flow').scrollTop=v.flowScroll||0;$('#structure').scrollTop=v.structureScroll||0;restoringView=false})}
