@@ -1,6 +1,6 @@
 # Offene Todos
 
-Stand 11.11.2026. Umgesetzt ist alles bis Phase 58 (Lastwagenhändler mit Werkstatt und Servicevertrag, Post/Kuriere mit Lastwagen, Händler-Beteiligungen, F&E-Tooltip und Baumlayout, Brauerei kauft Softdrink-Firma, Wein-Eintritte). Hier steht nur, was noch offen ist. Umsetzung erst auf Startzeichen.
+Stand 23.12.2026. Umgesetzt ist alles bis Phase 58 (Lastwagenhändler mit Werkstatt und Servicevertrag, Post/Kuriere mit Lastwagen, Händler-Beteiligungen, F&E-Tooltip und Baumlayout, Brauerei kauft Softdrink-Firma, Wein-Eintritte). Hier steht nur, was noch offen ist. Umsetzung erst auf Startzeichen.
 
 ## 1. DACH und Nachbarländer (Konzept, nicht beschlossen)
 
@@ -28,14 +28,25 @@ Behoben am 18.12.2026:
 
 - Die Kartellprüfung bei Übernahmen (`state.py`) zählte Anteile aus verschiedenen Branchen zusammen und manche Firmen doppelt, so dass bis zu 146 % «gemeinsamer Marktanteil» herauskamen. Jetzt zählt der Anteil von Käufer, Ziel, Beteiligungen ab 25 % und Holding-Töchtern im Markt des Ziels, jede Firma einmal. In den Läufen kommt kein Wert über 100 % mehr vor. Fusionen (nur gleiche Branche) und die Holding-Prüfung waren nicht betroffen. Erledigt (23.12.): Auch die Holding-Prüfung vergleicht Fabriken jetzt nur innerhalb ihrer Branche.
 
+Behoben am 23.12.2026:
+
+- **Startjahre:** Verteiler und Grosshändler waren zu Beginn viel kleiner als die Nachfrage, deshalb fehlte in den Jahren 1 bis 5 fast die Hälfte der Ware. Jetzt deckt jede Stufe zum Start 115 % der Nachfrage (`capacity.start_capacity_cover`). Das Spiel behält seinen bisherigen Start.
+- **Kuriere:** Neue Kuriere rechneten mit Aufträgen, die in Wirklichkeit eigene Lastwagen fahren, und gingen nach wenigen Jahren ein. Jetzt starten sie nur in Regionen mit wirklich offenen Strecken und schliessen, wenn sie zwei Jahre keine Aufträge haben.
+- **Lieferquote** des Systems rechnet mit der echten Tagesnachfrage, **Bullwhip** ist pro Stufe normiert. Beide Werte sind darum nicht mit älteren Läufen vergleichbar.
+- **Bilanz:** Ein Kontoüberzug stand doppelt in den Passiven. Die Kasse im Jahresbericht galt vor Steuern und Dividenden, in der Bilanz danach. Jetzt ist es überall der Stand nach dem Abschluss.
+- **Börse:** Bis zum ersten Abschluss zählte für den Kurs nur die Kasse, danach sprang der Index auf das 4- bis 8-Fache. Jetzt rechnet die Börse im ersten Jahr mit dem bisherigen Gewinn und einer üblichen Rendite (`stock_market.first_year_return`). Der Index steht nach zwei Jahren bei rund 1600 bis 1800 statt über 4000. Das Spiel ist unverändert.
+- **Namen:** Fusionierte und neue Firmen sowie neue Marken haben eigene, eindeutige Namen.
+- **Messwerte (50 Jahre, Seeds 0/1/2, mit Lieferverträgen):** Systemgewinn 304/332/327 Mrd (vorher 273/336/263), Konkurse 31/32/12 (vorher 33/23/19), Lieferquote 93 bis 94 %, in den Jahren 1 bis 5 82 bis 87 %. Kuriere starten nur noch 1- bis 3-mal statt 32- bis 38-mal, und keiner geht mehr in Konkurs.
+
 Noch offen:
 
+- **Kuriere sind selten:** In manchen Läufen gibt es über Jahre keinen Kurier, weil fast alle Firmen eigene Lastwagen oder die Post nutzen. Ob das gewollt ist, muss David entscheiden.
 - **Fabrik-Eintritte allgemein (erledigt 18.12.):** Neue Firmen starten so gross wie die Marktlücke (5 % der Branchen- bzw. Stufenverkäufe, mindestens 5 % der Vorlage; erzwungene Eintritte mindestens die Lücke) statt als halbe Kopie einer grossen Firma. Das Startkapital deckt 6 Monate der eigenen Kosten (`founding_size_share`, `min_entry_scale`, `start_cash_months`). 50 Jahre, Seeds 0/1/2: Fabrik-Konkurse in den ersten 4 Jahren 6/1/0 → 0/0/0, Fabrik-Konkurse total 12/3/2 → 3/2/1, Fabrik-Eintritte 17/8/7 → 8/12/4. Neue Läden werden dadurch sehr klein (Kapazität 1–3 im Feld `capacity`); ob das in der Praxis sinnvoll ist, ist ungeprüft.
 - **Systemgewinn:** Nach der Eintrittsgrösse vom 18.12. 330/406/328 Mrd (vorher 256/266/225), nach dem Kartell-Fix 273/337/264 Mrd. Die Läufe weichen ab Jahr 4–6 ab; danach sind Kundenpreise und Fabrik-Konzentration (HHI) meist etwas tiefer. Die Schwankung von Änderung zu Änderung ist gross. Wohl vor allem weniger Konkurse und weniger Kapital in Fehlgründungen; nicht im Detail geprüft.
 - **Leasing-Ausfälle:** nach dem 18.12. 7/3/3 (vorher 29/16/7). Kein offener Punkt mehr, solange es so bleibt.
 - **Lastwagenhändler:** zusammen weiterhin etwa ±0 über 50 Jahre (18.12.: +20, −18, −62 Mio.).
 - **Eigene Lastwagen:** Das Ziel von 20 bis 30 Firmen wird nur teilweise erreicht (18.12., Jahr 50: 29, 26, 19).
-- **F&E-Baum und Händler-Karte:** nur mit Testdaten geprüft, nicht im Browser.
+- **F&E-Baum:** am 23.12. mit einem echten Lauf im Browser geprüft. Die Händler-Karte ist weiterhin nur mit Testdaten geprüft.
 
 ## 3. Spielstände als fertiger Zustand (Todo 18.11.2026, nicht begonnen)
 

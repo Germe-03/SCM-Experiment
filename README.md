@@ -50,7 +50,13 @@ klassische Beer Game.
 
 Das Dashboard entsteht nach jedem Lauf als eine einzige HTML-Datei. Oben
 rechts wählt man den Zeitraum. Alle Diagramme, Kennzahlen und Tabellen
-richten sich danach.
+richten sich danach. Der gewählte Zeitraum steht in der Adresse und lässt
+sich als Link weitergeben.
+
+- **«Das Wichtigste in Kürze»** im Überblick fasst den Zeitraum in Sätzen
+  zusammen (bestes Jahr, grösste Krise, Gewinner und Verlierer).
+- **Schnellsuche** mit `/` oder `Strg+K`: Firmen, Banken, Marken und Reiter.
+- **Export:** jede Tabelle als CSV, jedes Diagramm als Bild.
 
 ### Markt und Kunden
 Marktanteile und Reputation der Marken, Teuerung und Bevölkerung,
@@ -182,7 +188,8 @@ Detailhändler oder Gastronomiebetrieb und führt sie Runde für Runde
 - **Börse:** Tageskurse nach Ertragswert und Stimmung, ein verketteter
   Index und Branchen-ETFs.
 
-Ein 50-Jahre-Lauf dauert einige Minuten. Mehrere Seeds lassen sich parallel
+Ein 50-Jahre-Lauf dauert je nach Rechner etwa eine halbe Stunde. Fortschritt
+und Restzeit stehen in der Konsole. Mehrere Seeds lassen sich parallel
 rechnen und statistisch auswerten.
 
 ---
