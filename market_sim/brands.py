@@ -211,7 +211,8 @@ class BrandBook:
 
     def parcel_handling(self, parcel: dict[str, int]) -> float:
         """Units of a mixed parcel weighted by the handling weight of each brand's category."""
-        return sum(units * self.handling_weight(b) for b, units in parcel.items())
+        weight, brands = self.handling or {}, self.brands
+        return sum([units * weight.get(brands[b].category, 1.0) for b, units in parcel.items()])
 
     def season_factor(self, category: str, day: int, heat: bool | None = None) -> float:
         """Extra seasonal demand factor of a category (1 = no extra season), day of the year or global day.
@@ -302,7 +303,8 @@ class BrandBook:
 
     def parcel_value(self, parcel: dict[str, int], price: float) -> float:
         """Units of a mixed shipment times price, weighted by each brand's category."""
-        return sum(units * price * self.value_factor(b) for b, units in parcel.items())
+        value, brands = self.value or {}, self.brands
+        return sum([units * price * value.get(brands[b].category, 1.0) for b, units in parcel.items()])
 
     # -- category weights ----------------------------------------------
     def class_shares(self, cls, boosts: dict[str, float], seasonal: bool = True,
@@ -374,16 +376,29 @@ class BrandBook:
             quantity = remaining
             if quantity <= 0:
                 return parcel
+        brands = self.brands
         by_cat: dict[str, int] = {}
         stocks: dict[str, dict[str, int]] = {}
         for b, units in stock.items():
             if units > 0:
-                c = self.brands[b].category
-                by_cat[c] = by_cat.get(c, 0) + units
-                stocks.setdefault(c, {})[b] = units
+                c = brands[b].category
+                if c in stocks:
+                    by_cat[c] += units
+                    stocks[c][b] = units
+                else:
+                    by_cat[c] = units
+                    stocks[c] = {b: units}
         if len(by_cat) == 1 and not parcel:
             return take_from_stock(stock, quantity)
-        remaining = min(quantity, sum(by_cat.values()))
+        total = sum(by_cat.values())
+        if quantity >= total:
+            # Everything leaves, no split needed.
+            for shelf in stocks.values():
+                for b, units in shelf.items():
+                    stock[b] -= units
+                    parcel[b] = parcel.get(b, 0) + units
+            return parcel
+        remaining = quantity
         alloc = {c: 0 for c in by_cat}
         weights = self.customer_weights(customer)
         while remaining > 0:

@@ -24,6 +24,8 @@ class Geography:
         self.population = {r.name: r.population_share / total for r in self.cfg.regions}
         self.rng = random.Random(f"geography-{seed}")
         self.fuel_index = 1.0
+        # Distances between regions never change.
+        self._region_km: dict[tuple[str, str], float] = {}
         self.transport_factor: dict[str, float] = {}
         # Investments under construction as (finish day, firm id, kind, region or units).
         self.projects: list[tuple[int, str, str, object]] = []
@@ -60,12 +62,17 @@ class Geography:
         return [firm.region or next(iter(self.regions))] + list(firm.extra_regions)
 
     def km(self, a: Firm, b: Firm) -> float:
-        best = math.inf
-        for ra in self.sites(a):
-            for rb in self.sites(b):
-                pa, pb = self.regions[ra], self.regions[rb]
-                best = min(best, math.hypot(pa.x - pb.x, pa.y - pb.y) * self.cfg.road_factor + self.cfg.local_km)
-        return best
+        if a.region and b.region and not a.extra_regions and not b.extra_regions:
+            return self._between(a.region, b.region)
+        return min(self._between(ra, rb) for ra in self.sites(a) for rb in self.sites(b))
+
+    def _between(self, ra: str, rb: str) -> float:
+        km = self._region_km.get((ra, rb))
+        if km is None:
+            pa, pb = self.regions[ra], self.regions[rb]
+            km = math.hypot(pa.x - pb.x, pa.y - pb.y) * self.cfg.road_factor + self.cfg.local_km
+            self._region_km[ra, rb] = km
+        return km
 
     def rate(self, firm: Firm, service: bool | None = None) -> float:
         if service is None:

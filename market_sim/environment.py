@@ -522,6 +522,7 @@ class MarketEnvironment:
                     supplier, customer = firms[supplier_id], firms[downstream_id]
                     price = supplier.sell_price
                     market_price = price
+                    packed = None
                     contract_units = contract_part.get(downstream_id, 0)
                     if contract_units:
                         price = self.contracts.price_for(supplier_id, downstream_id, quantity, contract_units,
@@ -532,9 +533,15 @@ class MarketEnvironment:
                                 return self._trade_value(units, price)
                             parcel = self.brand_book.take_for(customer, dict(runtime.stock), units)
                             return self._trade_value(1, self.brand_book.parcel_value(parcel, price))
-                        full_cost = cost(quantity)
+                        if self.brand_book.categories_on:
+                            # Usually the budget suffices and exactly this parcel leaves below.
+                            packed = self.brand_book.take_for(customer, dict(runtime.stock), quantity)
+                            full_cost = self._trade_value(1, self.brand_book.parcel_value(packed, price))
+                        else:
+                            full_cost = cost(quantity)
                         budget = self.spending_budget(downstream_id, full_cost)
                         if full_cost > budget:
+                            packed = None
                             low, high = 0, quantity
                             while low < high:
                                 mid = (low + high + 1) // 2
@@ -559,7 +566,12 @@ class MarketEnvironment:
                     parcel = {}
                     delay = 0
                     if quantity:
-                        parcel = self.brand_book.take_for(customer, runtime.stock, quantity)
+                        if packed is None:
+                            parcel = self.brand_book.take_for(customer, runtime.stock, quantity)
+                        else:
+                            parcel = packed
+                            for brand_id, units in parcel.items():
+                                runtime.stock[brand_id] -= units
                         if self.geography is not None:
                             destroyed = self.geography.ship(self, supplier, customer, parcel)
                             if destroyed:
@@ -779,8 +791,14 @@ class MarketEnvironment:
             self._delivery_year = self.period // days
             self.delivery_book_year = {}
         for book in (self.delivery_book, self.delivery_book_year):
-            row = book.setdefault(buyer_id, {}).setdefault(
-                supplier_id, {"ordered": 0, "delivered": 0, "open": 0})
+            suppliers = book.get(buyer_id)
+            if suppliers is None:
+                suppliers = book[buyer_id] = {}
+            row = suppliers.get(supplier_id)
+            if row is None:
+                row = suppliers[supplier_id] = {"ordered": 0, "delivered": 0, "open": 0}
+            if not (ordered or delivered or dropped):
+                continue
             row["ordered"] += ordered
             row["delivered"] += delivered
             row["open"] = max(0, row["open"] + ordered - delivered - dropped)
