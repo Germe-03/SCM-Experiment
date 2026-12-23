@@ -223,3 +223,13 @@ def test_dashboard_includes_couriers_in_firms_and_compare(tmp_path):
 
     for token in ("courierActors()", "renderCourierDetail", "'courier'", 'value="courier">Kuriere'):
         assert token in html
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node is optional for Python-only installations")
+def test_dashboard_overview_insights(tmp_path):
+    directory = Path(__file__).parent
+    subprocess.run(["node", str(directory / "dashboard_insights_check.cjs"), str(directory.parent / "dashboard_insights.js")],
+                   check=True, capture_output=True, text=True)
+    html = write_dashboard_html({"meta": {}}, tmp_path / "d.html").read_text(encoding="utf-8")
+    assert "function insightSentences" in html and "__INSIGHTS__" not in html
+    assert 'id="ov-insights-list"' in html and "renderInsights();" in html

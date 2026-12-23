@@ -33,6 +33,7 @@ def write_dashboard_html(data: dict, path: str | Path) -> Path:
             .replace("__TABLE_FILTERS__", filters).replace("__STOCK_COMPARE__", stocks).replace("__ETFS__", etfs)
             .replace("__RND__", rnd)
             .replace("__EXPORT__", Path(__file__).with_name("dashboard_export.js").read_text(encoding="utf-8"))
+            .replace("__INSIGHTS__", Path(__file__).with_name("dashboard_insights.js").read_text(encoding="utf-8"))
             .replace("__SEARCH__", Path(__file__).with_name("dashboard_search.js").read_text(encoding="utf-8"))
             .replace("__HOLDINGS__", Path(__file__).with_name("dashboard_holdings.js").read_text(encoding="utf-8"))
             .replace("__TRUCKS__", trucks).replace("__FINANCIALS__", financials)
@@ -167,6 +168,7 @@ body:has(dialog[open]){overflow:hidden}
 <section role="tabpanel" id="tab-overview">
  <h2>Überblick</h2><p class="lead">Wie hat sich der Markt im gewählten Zeitraum entwickelt? Kennzahlen beziehen sich auf den Zeitraum oben rechts.</p>
  <div class="kpis" id="ov-kpis"></div>
+ <div class="card" id="ov-insights" style="margin-bottom:16px"><h3>Das Wichtigste in Kürze</h3><ul class="list" id="ov-insights-list"></ul></div>
  <div class="grid">
   <div class="card wide"><h3>Gewinn des ganzen Marktes und Service-Level</h3><p class="hint">Balken: Gewinn aller Firmen pro Jahr. Linie: Anteil der Nachfrage, die bedient wurde.</p><div class="chart"><canvas id="ov-profit"></canvas></div></div>
   <div class="card"><h3>Aktive Firmen pro Stufe</h3><div class="chart"><canvas id="ov-firms"></canvas></div></div>
@@ -548,6 +550,7 @@ const empty=msg=>`<div class="empty">${esc(msg)}</div>`;
 function firmRows(ids,cols){return ids.map(id=>`<tr class="click" data-firm="${esc(id)}">${cols(firm(id))}</tr>`).join('')}
 function wireFirmLinks(root){root.querySelectorAll('[data-firm]').forEach(r=>{r.tabIndex=0;const go=e=>{e?.preventDefault();e?.stopPropagation?.();showActor(r.dataset.firm)};r.onclick=go;r.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}}})}
 
+__INSIGHTS__
 // --- Überblick -----------------------------------------------------------
 function renderOverview(){const s=sys(),first=s[0],last=s.at(-1);const e=evs();
  const active=STAGES.reduce((a,st)=>a+(last['active_firms_'+st]||0),0);
@@ -555,6 +558,7 @@ function renderOverview(){const s=sys(),first=s[0],last=s.at(-1);const e=evs();
  $('#ov-kpis').innerHTML=[kpi('Gewinn aller Firmen (Jahr '+last.year+')',chf(last.total_profit),pt,pc),kpi('Service-Level im Schnitt',pct(s.reduce((a,x)=>a+x.service_level,0)/s.length),'Anteil der bedienten Nachfrage'),
   kpi('Aktive Firmen am Ende',nf(active),[[(last.active_firms_retailer||0)-(last.active_restaurants||0),'Läden'],[last.active_restaurants,'Gastro'],[last.active_firms_wholesaler,'Grosshandel'],[last.active_firms_distributor,'Verteilung'],[last.active_firms_factory,'Hersteller']].map(([n,l])=>(n||0)+' '+l).join(', ')),kpi('Markteintritte',nf(sumBy(s,'market_entries')),'im Zeitraum'),
   kpi('Konkurse',nf(sumBy(s,'bankruptcies')),nf(sumBy(s,'takeovers'))+' Übernahmen'),kpi('Preisindex',nf(last.price_index,2,2),'Jahr 1 = 1.00')].join('');
+ renderInsights();
  const ss=sys();chart('ov-profit',{type:'bar',data:{labels:ss.map(x=>x.year),datasets:[{label:'Gewinn (CHF)',data:ss.map(x=>x.total_profit),backgroundColor:ss.map(x=>x.total_profit>=0?pal()[0]+'aa':css('--bad')+'aa'),yAxisID:'y',order:2},{type:'line',label:'Service-Level (%)',data:ss.map(x=>x.service_level),borderColor:pal()[1],pointRadius:0,borderWidth:2,yAxisID:'y2',order:1}]},
   options:{scales:{x:{grid:{display:false}},y:fmtAxis('chf'),y2:{position:'right',min:0,max:1,grid:{display:false},...fmtAxis('pct')}}}});
  lines('ov-firms',byGroup('active_firms_',()=>1,undefined,true),{});
