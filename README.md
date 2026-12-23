@@ -249,6 +249,19 @@ Mehrere Seeds auswerten:
 python -m market_sim.experiment --seeds 0-9 --skip-years 2 --out runs/experiment
 ```
 
+Läufe vergleichen (Ordner mit den CSV-Dateien von `python -m market_sim.run --out …`):
+
+```bash
+python -m market_sim.compare_runs runs/alt runs/neu --label alt neu --out runs/vergleich.html
+python -m market_sim.compare_runs --group alt=runs/a0,runs/a1,runs/a2 --group neu=runs/n0,runs/n1,runs/n2
+```
+
+Verglichen werden Gewinn, Lieferquote, verlorene Verkäufe, Konkurse, Neueintritte,
+aktive Firmen, HHI, Kundenpreis, Teuerung und das erste abweichende Jahr. Die erste
+Gruppe ist die Basis. Bei mehreren Seeds pro Gruppe wird ein Unterschied nur markiert,
+wenn sich die Wertebereiche nicht überschneiden. `--out` schreibt eine HTML-Seite mit
+Tabelle und vier Diagrammen.
+
 Tests:
 
 ```bash
