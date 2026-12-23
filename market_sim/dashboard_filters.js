@@ -17,11 +17,6 @@ function columnMatches(value,filter){
 }
 function filteredTableMetrics(table,rows){
  if(table.id.startsWith('ledger-')){const value=table.closest('.card')?.querySelector('.kpi b');if(value)value.textContent=nf(rows.filter(r=>r.dataset.paidOff==='true').length)+' von '+nf(rows.length)}
- if(table.id==='rd-table'){
-  const cards=$$('#rd-kpis .kpi');
-  if(cards[1]){cards[1].querySelector('b').textContent=nf(rows.length);cards[1].querySelector('small').textContent=''}
-  if(cards[3])cards[3].querySelector('b').textContent=nf(rows.filter(r=>r.dataset.newBrand==='true').length);
- }
 }
 function applyColumnFilters(table,state){
  const rows=state.rows.filter(row=>state.columns.every((col,i)=>columnMatches(col.numeric?columnNumber(row.cells[i]):row.cells[i].textContent.trim(),state.filters.get(i))));

@@ -38,7 +38,9 @@
   openTab('state');await settle();const ledger=$('#ledger-state');clickFilter(ledger,'Urteil');document.querySelector('[data-none]').click();
   const profitable=[...document.querySelectorAll('.column-options label')].find(l=>l.textContent==='lohnend');profitable.querySelector('input').click();
   assert(ledger.closest('.card').querySelector('.kpi b').textContent==='1 von 1','Filtered ledger KPI');closeColumnFilter();
-  for(const [tab,id] of [['finance','fi-banks'],['finance','fi-holdings'],['stocks','sx-top'],['rnd','rd-table']]){openTab(tab);await settle();assert($('#'+id).querySelector('.column-filter-button'),id+' filters')}
+  for(const [tab,id] of [['banks','fi-banks'],['finance','fi-holdings'],['stocks','sx-top'],['rnd','rd-table']]){openTab(tab);await settle();assert($('#'+id).querySelector('.column-filter-button'),id+' filters')}
+  const counts=rndCounts(sys(),D.rnd),shown=[...document.querySelectorAll('#rd-kpis .kpi b')].map(b=>b.textContent);
+  assert(shown[1]===nf(sumBy(counts,'researched'))&&shown[3]===nf(sumBy(sys(),'rnd_failures')),'Table filters leave the research KPIs alone');
   document.body.dataset.checkResult='passed';
  }catch(error){document.body.dataset.checkResult='FAILED: '+error.stack}
 })();
