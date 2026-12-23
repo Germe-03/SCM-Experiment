@@ -894,18 +894,23 @@ function renderMap(){const regs=D.regions||[];const root=$('#map-svg');
  const year=range.to,rows=Object.fromEntries((D.region_reports||[]).filter(r=>r.year===year).map(r=>[r.region,r]));
  const val={population:r=>r?.population_share,firms:r=>r?.population_share,capacity:r=>r&&r.population?r.retail_capacity/r.population*1e6:null,margin:r=>r?.mean_retail_margin,revenue:r=>r?.consumer_revenue,wage:r=>r?.wage_index,labor:r=>r?.labor_tightness}[S.mapLayer];
  const fmt={population:pct,firms:pct,capacity:v=>nf(v,1)+' pro Mio.',margin:pct,revenue:chf,wage:v=>v==null?'—':'Index '+nf(v,2),labor:v=>v==null?'—':pct(v)+' belegt'}[S.mapLayer];
- const vals=regs.map(r=>val(rows[r.name])).filter(v=>v!=null&&isFinite(v));const lo=Math.min(...vals,0),hi=Math.max(...vals,1e-9);
+ const vals=regs.map(r=>val(rows[r.name])).filter(Number.isFinite),lo=Math.min(...vals),hi=Math.max(...vals);
  const shade=v=>v==null?css('--soft'):S.mapLayer==='margin'&&v<0?css('--bad'):css('--brand');
- const alpha=v=>v==null?1:0.15+0.75*Math.abs((v-(S.mapLayer==='margin'?0:lo))/((S.mapLayer==='margin'?Math.max(Math.abs(lo),Math.abs(hi)):hi-lo)||1));
+ const alpha=v=>v==null?1:0.15+0.75*(S.mapLayer==='margin'?Math.abs(v)/(Math.max(Math.abs(lo),Math.abs(hi))||1):hi===lo?0.5:(v-lo)/(hi-lo));
+ const scale=vals.length?fmt(lo)+' '+Array.from({length:16},(_,i)=>{const v=i===15?hi:lo+(hi-lo)*i/15;return`<span style="display:inline-block;width:6px;height:10px;background:${shade(v)};opacity:${alpha(v).toFixed(2)}"></span>`}).join('')+' '+fmt(hi):'Keine Daten';
  const cells=regionCells(),Y=y=>300-y,pts=p=>p.map(q=>`${q[0].toFixed(1)},${Y(q[1]).toFixed(1)}`).join(' ');
  let svg=`<svg viewBox="475 5 370 230" role="img" aria-label="Schematische Karte der Schweiz, Ebene ${MAP_LAYERS[S.mapLayer]}" style="width:100%;height:auto">`;
  for(const r of regs){const v=val(rows[r.name]);svg+=`<polygon points="${pts(cells[r.name])}" fill="${shade(v)}" fill-opacity="${S.mapLayer==='firms'?0.12:alpha(v).toFixed(2)}" stroke="${css('--panel')}" stroke-width="1.5" tabindex="0"><title>${esc(REGION[r.name]||r.name)}: ${fmt(v)}</title></polygon>`}
- if(S.mapLayer==='firms'){const loc=(D.firm_locations||[]).filter(l=>l.year===year);const offs={factory:[-7,-6],distributor:[7,-6],wholesaler:[-7,6],retailer:[7,6]};
+ const loc=S.mapLayer==='firms'?(D.firm_locations||[]).filter(l=>l.year===year):[];
+ if(S.mapLayer==='firms'){const offs={factory:[-7,-6],distributor:[7,-6],wholesaler:[-7,6],retailer:[7,6]};
   for(const r of regs)for(const st of STAGES){const here=loc.filter(l=>l.region===r.name&&l.stage===st);if(!here.length)continue;const cap=here.reduce((a,l)=>a+l.capacity,0);const [dx,dy]=offs[st];
    svg+=`<circle cx="${r.x+dx}" cy="${Y(r.y)+dy}" r="${(2+Math.sqrt(cap)/2.2).toFixed(1)}" fill="${stageColor()[st]}" fill-opacity=".85"><title>${STAGE[st]} in ${esc(REGION[r.name])}: ${here.length} Firmen, Kapazität ${nf(cap)}</title></circle>`}}
- for(const r of regs)svg+=`<text x="${r.x}" y="${Y(r.y)-12}" text-anchor="middle" font-size="7.5" fill="${css('--ink')}" style="pointer-events:none">${esc(REGION[r.name]||r.name)}</text>`;
+ const labels={genfersee:['Genfersee',551,161],bern:['Bern',607,110],jura_freiburg:['Jura/FR/NE',567,110,-60],nordwestschweiz:['Nordwest',619,51],zuerich:['Zürich',682,45],ostschweiz:['Ost',759,87],zentralschweiz:['Zentral',676,115],tessin:['Tessin',713,162]};
+ for(const r of regs){const [name,x,y,angle=0]=labels[r.name]||[r.name,r.x,Y(r.y)],v=val(rows[r.name]);
+  const value=S.mapLayer==='firms'?nf(loc.filter(l=>l.region===r.name).length):Number.isFinite(v)?fmt(v):'—';
+  svg+=`<text transform="translate(${x} ${y}) rotate(${angle})" text-anchor="middle" font-size="${angle?5.6:7}" font-weight="600" fill="${css('--ink')}" stroke="${css('--panel')}" stroke-width="1.6" stroke-linejoin="round" style="paint-order:stroke;pointer-events:none">${esc(name)}<tspan x="${angle?-3:0}" dy="7" font-size="${angle?5:5.8}" font-weight="400"${angle&&value.length>10?' textLength="29" lengthAdjust="spacingAndGlyphs"':''}>${esc(value)}</tspan></text>`}
  root.innerHTML=svg+'</svg>';
- $('#map-legend').innerHTML=S.mapLayer==='firms'?STAGES.map(st=>`<span class="dot" style="background:${stageColor()[st]}"></span>${STAGE[st]}`).join(' · ')+' · Kreisgrösse = Kapazität · schematische Karte':`Hell = tief, dunkel = hoch${S.mapLayer==='margin'?' · rot = negative Marge':''} · Jahr ${year} · schematische Karte`;
+ $('#map-legend').innerHTML=(S.mapLayer==='firms'?STAGES.map(st=>`<span class="dot" style="background:${stageColor()[st]}"></span>${STAGE[st]}`).join(' · ')+' · Kreisgrösse = Kapazität':scale+(S.mapLayer==='margin'?' · rot = negative Marge':''))+` · Jahr ${year} · schematische Karte`;
  $('#map-title').textContent=`${MAP_LAYERS[S.mapLayer]} · Jahr ${year}`;
  $('#map-table').innerHTML='<thead><tr><th>Region</th><th class="num">Bevölkerung</th><th class="num">Händler</th><th class="num">Umsatz</th><th class="num">Marge Händler</th></tr></thead><tbody>'+regs.map(r=>{const x=rows[r.name]||{};return`<tr><td>${esc(REGION[r.name]||r.name)}</td><td class="num" data-value="${x.population_share==null?'':(x.population_share)*100}">${pct(x.population_share)}</td><td class="num" data-value="${x.retailers}">${nf(x.retailers)}</td><td class="num" data-value="${x.consumer_revenue}">${chf(x.consumer_revenue)}</td><td class="num" data-value="${x.mean_retail_margin==null?'':(x.mean_retail_margin)*100}">${pct(x.mean_retail_margin)}</td></tr>`}).join('')+'</tbody>'}
 const HABIT={light:'gelegentlich',regular:'regelmässig'};

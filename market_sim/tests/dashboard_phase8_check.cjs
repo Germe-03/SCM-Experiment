@@ -88,3 +88,13 @@ vm.runInContext('renderCompare()',context);
 assert.deepEqual(Array.from(lastChart.data.datasets[0].data),[75,75,75]);
 assert.doesNotMatch($('#cp-metrics').innerHTML,/Lieferquote|Reputation/);
 console.log('Comparison selection, colors, relative values, statistics and structure passed.');
+
+// Regional scale and two-line labels.
+const regions = [{name:'bern', x:600, y:200}, {name:'jura_freiburg', x:561, y:205}];
+const region_reports = regions.map((r,i)=>({region:r.name, year:3, population_share:i?0.2:0.8}));
+const map = vm.createContext({D:{regions,region_reports}, S:{}, range:{to:3}, $, $$:()=>[],
+  REGION:{jura_freiburg:'Jura/Freiburg/Neuenburg'}, css:String, esc:String, nf:String, chf:String, pct:v=>v*100+'%'});
+vm.runInContext(source.slice(source.indexOf('const CH_OUTLINE='),source.indexOf('const HABIT='))+';renderMap()',map);
+assert.match($('#map-legend').innerHTML,/20% .*opacity:0.15.*opacity:0.90.*80% · Jahr 3 · schematische Karte/);
+assert.match($('#map-svg').innerHTML,/<title>Jura\/Freiburg\/Neuenburg: 20%<\/title>/);
+assert.match($('#map-svg').innerHTML,/Jura\/FR\/NE<tspan[^>]*>20%<\/tspan>/);
