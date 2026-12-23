@@ -3,7 +3,7 @@
 import pytest
 
 from market_sim.checkpoint import load_checkpoint, year_end_saver
-from market_sim.config import load_market_config
+from market_sim.config import CapacityConfig, load_market_config
 from market_sim.environment import MarketEnvironment
 from market_sim.models import load_firms
 from market_sim.policies import policies_for_network
@@ -63,6 +63,58 @@ def test_fixed_costs_grow_with_capacity() -> None:
     env.step(0, {})
     assert env.runtimes[small.id].fixed_cost > 0
     assert env.runtimes[large.id].fixed_cost > env.runtimes[small.id].fixed_cost
+
+
+def test_start_capacity_covers_stores_and_each_drink_before_first_sale() -> None:
+    runner, _ = build_runner(years=1, days_per_year=1)
+    assert runner.config.capacity.start_capacity_cover == 1.15
+
+    def check_opening(runner, state, year, day):
+        env = runner.env
+        target = 1.15 * runner.demand.mean
+        for stage in ("distributor", "wholesaler", "retailer"):
+            firms = [f for f in runner.network.firms_in(stage) if f.channel != "restaurant"]
+            assert sum(env._effective_capacity(f.id) for f in firms) >= target
+        for category, share in env.brand_book.base_share.items():
+            producers = [f for f in runner.network.firms_in("factory") if f.category == category]
+            assert sum(env._effective_capacity(f.id) for f in producers) >= target * share
+        assert all(env.runtimes[f.id].employees == f.employees for f in runner._firms())
+
+    runner.day_hook = check_opening
+    runner.run(1)
+
+
+def test_start_capacity_scales_each_cost_once_and_leaves_surplus_alone() -> None:
+    runner, _ = build_runner(years=1)
+    runner.start()
+    env = runner.env
+    firms = runner._firms()
+
+    def size(f):
+        return f.capacity, f.machine_capacity, f.employees, env._daily_fixed_cost(f)
+
+    before = {f.id: size(f) for f in firms}
+    runner.config.capacity = CapacityConfig()
+    assert runner.config.capacity.start_capacity_cover is None
+    runner._cover_start_demand()
+    assert {f.id: size(f) for f in firms} == before
+
+    # Double the distributors exactly, including their base cost, without changing restaurants.
+    distributors = runner.network.firms_in("distributor")
+    runner.demand.mean = 2 * sum(env._effective_capacity(f.id) for f in distributors)
+    runner.config.capacity.start_capacity_cover = 1.0
+    runner._cover_start_demand()
+    for f in firms:
+        values = size(f)
+        if f.stage == "distributor":
+            assert values == pytest.approx([2 * v for v in before[f.id]])
+        elif f.channel == "restaurant":
+            assert values == before[f.id]
+        else:
+            assert values[-1] > before[f.id][-1]
+    after = {f.id: size(f) for f in firms}
+    runner._cover_start_demand()
+    assert {f.id: size(f) for f in firms} == after
 
 
 def test_relative_bankruptcy_rule_scales_with_starting_capital() -> None:

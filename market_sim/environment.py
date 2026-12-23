@@ -78,6 +78,7 @@ class FirmRuntime:
     rnd_spend: float = 0.0
     handling_cost: float = 0.0
     fixed_cost: float = 0.0
+    start_cost_factor: float = 1.0
     employees: int = 0
     wage_level: float = 0.0
     turnover_rate: float = 0.0
@@ -1656,7 +1657,9 @@ class MarketEnvironment:
             firm.channel == "restaurant" and self.config.restaurants.enabled) else 1.0
         factor *= self.merger_fixed_factor.get(firm.id, 1.0)
         reference = cfg.base_reference_units.get(firm.stage, 0.0)
-        size_share = min(1.0, base / reference) if reference > 0 else 1.0
+        # Capacity charges and the share below the reference already grow with size.
+        scale = self.runtimes[firm.id].start_cost_factor
+        size_share = min(scale, base / reference) if reference > 0 else scale
         return factor * (
             cfg.base_per_day.get(firm.stage, 0.0) * size_share
             + cfg.per_capacity_unit_per_day.get(firm.stage, 0.0) * base

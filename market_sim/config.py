@@ -290,8 +290,9 @@ class ReliabilityConfig(ConfigModel):
 
 
 class CapacityConfig(ConfigModel):
-    """Feedback-link coefficients for overload-driven quality loss."""
+    """Initial capacity and overload-driven quality loss."""
 
+    start_capacity_cover: float | None = Field(default=None, gt=0)
     overload_utilization_threshold: float = Field(default=0.9, ge=0, le=1)
     overload_quality_penalty: float = Field(default=0.3, ge=0)
 

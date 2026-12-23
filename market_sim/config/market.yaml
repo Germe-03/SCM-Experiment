@@ -393,6 +393,7 @@ reliability:
 
 # Feedback-link: sustained operation above the threshold reduces product quality.
 capacity:
+  start_capacity_cover: 1.15
   overload_utilization_threshold: 0.90
   overload_quality_penalty: 0.30
 

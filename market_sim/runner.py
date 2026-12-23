@@ -375,6 +375,35 @@ class SimulationRunner:
             stage: value * (factor if stage != "factory" else 1.0) for stage, value in fixed.base_per_day.items()
         }
 
+    def _cover_start_demand(self) -> None:
+        cover = self.config.capacity.start_capacity_cover
+        # The game keeps its own balanced start.
+        if cover is None or self.player_choices:
+            return
+        target = cover * self.demand.mean
+        book = self.env.brand_book
+        for stage in STAGES:
+            firms = [f for f in self.network.firms_in(stage) if f.channel != "restaurant"]
+            if stage == "factory" and book.categories_on:
+                for category, share in book.base_share.items():
+                    self._scale_to_capacity([f for f in firms if f.category == category], target * share)
+            else:
+                self._scale_to_capacity(firms, target)
+
+    def _scale_to_capacity(self, firms: list[Firm], target: float) -> None:
+        current = sum(self.env._effective_capacity(f.id) for f in firms)
+        if not 0 < current < target:
+            return
+        factor = target / current
+        for firm in firms:
+            # Round up so indivisible staff and machines cover the target.
+            firm.capacity = math.ceil(firm.capacity * factor)
+            firm.machine_capacity = math.ceil(firm.machine_capacity * factor)
+            firm.employees = math.ceil(firm.employees * factor)
+            runtime = self.env.runtimes[firm.id]
+            runtime.employees = firm.employees
+            runtime.start_cost_factor = factor
+
     def _apply_start_variation(self, rng: random.Random) -> None:
         """Seeded start values: the same seed always yields the same market."""
         spread = self.config.start_variation
@@ -597,6 +626,9 @@ class SimulationRunner:
             self.labor.year_start(self)
         if self.marketing is not None:
             self.marketing.year_start(self)
+        # Include the first hiring and overtime decisions in opening capacity.
+        if year == 0:
+            self._cover_start_demand()
 
         for day in range(self.config.simulation.days_per_year):
             if self.day_hook is not None:

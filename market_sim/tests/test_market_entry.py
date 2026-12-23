@@ -13,6 +13,7 @@ def test_forced_entries_and_stage_caps():
     runner, _ = build_runner(years=3, days_per_year=2)
     cfg = runner.config.market_entry
     cfg.base_probability = cfg.max_probability = 1.0
+    cfg.category_min_utilization = 0.0  # Allow factory entry even with spare capacity.
     cfg.max_firms_per_stage = {s: len(runner.network.firms_in(s)) + 1 for s in STAGES}
     state = runner.start()
     runner.run_year(state)
@@ -63,6 +64,7 @@ def test_entry_template_cash_and_name_cycle():
     runner, _ = build_runner(days_per_year=2)
     cfg = runner.config.market_entry
     cfg.base_probability = cfg.max_probability = 1
+    cfg.restaurant_founding_share = 0.0  # Both entrants must use the store name list.
     runner.config.strategy_change.enabled = False
     state = runner.start()
     stage = "retailer"
