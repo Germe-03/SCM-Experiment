@@ -8,7 +8,18 @@ import pytest
 from market_sim.config import load_market_config
 from market_sim.models import load_firms
 from market_sim.run import EVENT_FIELDS, build_runner, run_simulation, write_outputs
-from market_sim.runner import YearSummary
+from market_sim.runner import YearSummary, _group_vehicle_events
+
+
+def test_group_vehicle_events():
+    def row(kind, details):
+        return dict(year=1, day=365, firm="A", event=kind, details=details)
+
+    pair = [row("loan_granted", "Kredit"), row("truck_bought", "Lastwagen")]
+    events = pair + [row("truck_bought", "Occasion")] + [e.copy() for e in pair]
+    _group_vehicle_events(events, 0)
+    assert events == [row("loan_granted", "2 × Kredit"), row("truck_bought", "2 × Lastwagen"),
+                      row("truck_bought", "Occasion")]
 
 
 @pytest.fixture(scope="module")
@@ -65,7 +76,7 @@ def test_price_supplier_and_capacity_events() -> None:
             capacity_utilization=0.5, cash=1.0,
         )
 
-    state = SimpleNamespace(events=[], main_supplier={firm.id: "wholesaler_01"})
+    state = SimpleNamespace(events=[], main_supplier={firm.id: "wholesaler_01"}, capacity_tail={})
     firms = runner._firms()
     summaries = {f.id: summary(5.0) for f in firms}
     summaries[firm.id] = summary(5.6)
@@ -87,3 +98,10 @@ def test_price_supplier_and_capacity_events() -> None:
     summaries[firm.id] = summary(5.2)
     runner._log_year_events(state, 2, summaries, previous, {f.id: [0.5] * 20 for f in firms}, shipped)
     assert not [e for e in state.events if e["event"].startswith("price")]
+    # Nine quiet days plus a full quiet year leave the episode open for one more day.
+    utilization[firm.id] = [0.97] * 7 + [0.5] * 13
+    runner._log_year_events(state, 3, summaries, previous, utilization, shipped)
+    assert not state.events
+    utilization[firm.id] = [0.5] * 17 + [0.97] * 7
+    runner._log_year_events(state, 4, summaries, previous, utilization, shipped)
+    assert [(e["event"], e["day"]) for e in state.events] == [("capacity_limit", 18)]

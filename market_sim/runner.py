@@ -102,6 +102,24 @@ class RunResult:
     annual_financials: dict = field(default_factory=dict)
 
 
+def _group_vehicle_events(events, start):
+    first = {}
+    counts = {}
+    rows = []
+    for row in events[start:]:
+        if row["event"] in ("truck_bought", "truck_repaired", "truck_scrapped", "loan_granted"):
+            key = tuple(row[k] for k in ("year", "day", "firm", "event", "details"))
+            counts[key] = counts.get(key, 0) + 1
+            if key in first:
+                continue
+            first[key] = row
+        rows.append(row)
+    for key, count in counts.items():
+        if count > 1:
+            first[key]["details"] = f"{count} × {first[key]['details']}"
+    events[start:] = rows
+
+
 @dataclass
 class RunState:
     """Cross-year loop state; together with the runner it is a full checkpoint."""
@@ -118,6 +136,7 @@ class RunState:
     recent_sales: dict[str, list[int]] = field(default_factory=dict)
     events: list[dict[str, object]] = field(default_factory=list)
     main_supplier: dict[str, str] = field(default_factory=dict)
+    capacity_tail: dict[str, tuple[int, int]] = field(default_factory=dict)  # span, trailing quiet days
     market_entries: dict[int, int] = field(default_factory=dict)
     brand_reports: list[dict[str, object]] = field(default_factory=list)
     class_reports: list[dict[str, object]] = field(default_factory=list)
@@ -816,6 +835,7 @@ class SimulationRunner:
             now = getattr(self.env.runtimes[firm.id], "cash_flows", {})
             financial_breakdown[firm.id][-1]["cash_flows"] = {
                 k: round(v - begin.get(k, 0.0), 2) for k, v in now.items() if abs(v - begin.get(k, 0.0)) >= 0.5}
+        _group_vehicle_events(state.events, event_start)
         financials.record_year(self, state.year)
         for event in state.events[event_start:]:
             if event["event"] in ("expand_started", "site_started", "rnd_started", "strategy_change", "transport_switch"):
@@ -1487,13 +1507,24 @@ class SimulationRunner:
                     episodes[-1][1] = index
                 else:
                     episodes.append([index, index])
+            tails = state.__dict__.setdefault("capacity_tail", {})  # missing in old checkpoints
+            span, gap = tails.pop(firm.id, (0, 0))
+            previous_end = -1
             for start, end in episodes:
-                if end - start + 1 >= 7:
+                gap += start - previous_end - 1
+                continued = span > 0 and gap < 30
+                reported = continued and span >= 7
+                span = end - start + 1 + (span + gap if continued else 0)
+                previous_end, gap = end, 0
+                if span >= 7 and not reported:
                     state.events.append({
                         "year": year, "day": start + 1, "firm": firm.id,
                         "event": "capacity_limit",
-                        "details": f"über 95 % ausgelastet während {end - start + 1} Tagen",
+                        "details": f"über 95 % ausgelastet während {span} Tagen",
                     })
+            gap += len(utilization[firm.id]) - previous_end - 1
+            if span and gap < 30:
+                tails[firm.id] = (span, gap)
 
     def _rival_prices(self, previous: dict[str, YearSummary]) -> dict[str, float]:
         """Average last-year selling price of the still active firms per stage."""
