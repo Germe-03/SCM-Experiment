@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from market_sim.models import behaviour_of
 from market_sim.brands import Brand
+from market_sim.brand_names import brand_name
 from market_sim.kpi import PROJECT_DE, chf
 
 if TYPE_CHECKING:
@@ -29,6 +30,7 @@ class ResearchLab:
         self.reports: list[dict[str, object]] = []
         self.stats = {"rnd_started": 0, "rnd_successes": 0, "rnd_failures": 0, "rnd_project_spend": 0.0}
         self._brands = 0
+        self._brand_seed = seed
 
     def daily(self, env) -> None:
         for firm_id, (_, _, end, daily_cost, _) in self.running.items():
@@ -132,12 +134,14 @@ class ResearchLab:
             return "kein Markenmarkt"
         self._brands += 1
         brand_id = f"{firm.id}_rd{self._brands:02d}"
+        category = project.adds_category if project.kind == "new_category" else firm.category
+        style = "alkoholfrei" if project.kind == "alkoholfrei" else category
+        name = brand_name(self._brand_seed, firm.id, self._brands, style, {b.name for b in book.brands.values()})
         if project.kind == "new_category":
             # A brewery adds a brand of another product category (e.g. softdrinks) to its range.
-            category = project.adds_category
             traits, positioning = [category], "standard"
             reputation = firm.reputation
-            book.brands[brand_id] = Brand(brand_id, f"{firm.name} {CATEGORY_DE.get(category, category)} {self._brands}",
+            book.brands[brand_id] = Brand(brand_id, name,
                                           firm.id, positioning, reputation, traits, category, 0)
             book.production_share[brand_id] = 1.0
             return f"neue Marke {brand_id} ({CATEGORY_DE.get(category, category)})"
@@ -150,7 +154,7 @@ class ResearchLab:
             positioning = "premium"
         maturation = 365 if firm.category == "wine" and not firm.importer else 0
         reputation = min(1.0, firm.reputation + (project.effect if positioning == "premium" else 0.0))
-        book.brands[brand_id] = Brand(brand_id, f"{firm.name} Neu {self._brands}", firm.id, positioning,
+        book.brands[brand_id] = Brand(brand_id, name, firm.id, positioning,
                                       reputation, traits, firm.category, maturation)
         book.production_share[brand_id] = 1.0
         return f"neue Marke {brand_id} ({', '.join(traits)})"

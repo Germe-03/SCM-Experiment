@@ -68,3 +68,32 @@ def test_alcohol_free_project_creates_a_brand_with_that_trait():
     own = book.brands_of("factory_01")
     assert len(own) == count + 1
     assert any("alkoholfrei" in book.brands[b].traits for b in own)
+
+
+def test_research_brand_names_preserve_ids_owners_and_rng():
+    from types import SimpleNamespace
+
+    runner, _ = _runner()
+    lab, brands = runner.lab, runner.env.brand_book.brands
+    firm = runner.network.firm("factory_01")
+    before = lab.rng.getstate()
+    first = lab._brands + 1
+    lab._apply(runner, firm, lab.projects["alkoholfreies_bier"])
+    lab._apply(runner, firm, SimpleNamespace(kind="new_category", adds_category="wine"))
+    beer, wine = (brands[f"{firm.id}_rd{i:02d}"] for i in (first, first + 1))
+    assert beer.owner == wine.owner == firm.id
+    assert beer.category == "beer" and wine.category == "wine"
+    assert firm.name not in beer.name and firm.name not in wine.name
+    assert lab.rng.getstate() == before
+
+
+def test_brand_names_are_repeatable_and_resolve_collisions():
+    from market_sim.brand_names import brand_name
+
+    used = set()
+    for category in ("beer", "alkoholfrei", "wine", "spirits", "softdrinks", "water"):
+        args = (42, "factory_01", 1, category)
+        name = brand_name(*args, set())
+        assert name == brand_name(*args, used)
+        used.add(name)
+        assert brand_name(*args, used) not in used
