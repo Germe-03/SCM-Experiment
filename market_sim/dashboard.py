@@ -559,7 +559,7 @@ function applyUnits(id,cfg){const u=cfg.units||CHART_UNITS[id],o=cfg.options,sc=
   p.tooltip.callbacks={...(p.tooltip.callbacks||{}),label:c=>{const spec=u[c.dataset.yAxisID||'y'],v=c.parsed.y;return c.dataset.label+': '+(v==null?'–':spec?unitFmt(spec)(v):nf(v,2))}}}}
 const fmtAxis=f=>({ticks:{callback:tickFmt(f==='chf'||f==='pct'?f:'num')}});
 function lines(id,series,{fmt,stacked,area}={}){const s=sys();chart(id,{type:'line',data:{labels:s.map(x=>x.year),datasets:series.map((d,i)=>({label:d.label,data:s.map(d.get),borderColor:d.color||pal()[i%12],backgroundColor:(d.color||pal()[i%12])+(area?'55':'22'),fill:area?'stack':false,pointRadius:0,borderWidth:2,tension:.2,yAxisID:d.axis||'y'}))},
- options:{...(fmt==='chf'?{plugins:{tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${chf(c.parsed.y)}`}}}}:{}),scales:{x:{grid:{display:false}},y:{stacked:!!stacked,...fmtAxis(fmt),...(fmt==='pct'&&!stacked?{}:{})},...(series.some(d=>d.axis==='y2')?{y2:{position:'right',grid:{display:false},...fmtAxis(series.find(d=>d.axis==='y2').fmt)}}:{})}}})}
+ options:{...(fmt==='chf'?{plugins:{tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${chf(c.parsed.y)}`}}}}:{}),scales:{x:{grid:{display:false}},y:{stacked:!!stacked,...fmtAxis(fmt),...(stacked&&fmt==='pct'?{min:0}:{})},...(series.some(d=>d.axis==='y2')?{y2:{position:'right',grid:{display:false},...fmtAxis(series.find(d=>d.axis==='y2').fmt)}}:{})}}})}
 const byStage=(prefix,fmt)=>STAGES.map(s=>({label:STAGE[s],get:x=>x[prefix+s],color:stageColor()[s],fmt}));
 // Like byStage, but from the firms themselves so restaurants (Gastronomie) get their own line.
 const inYear=(f,y,strict)=>f.entry_year<=y&&(!f.exit_year||(strict?f.exit_year>y:f.exit_year>=y));
@@ -620,7 +620,7 @@ function renderMarket(){renderPhase10Market();const rows=(D.brands||[]).filter(r
   const val=(y,id,k)=>(rows.find(r=>r.year===y&&r.brand===id)||{})[k]??null;
   const shareSets=top.map((id,i)=>({label:nm(id),data:yrs.map(y=>val(y,id,'market_share')),borderColor:pal()[i],backgroundColor:pal()[i]+'55',fill:'stack',pointRadius:0}));
   shareSets.push({label:'Übrige',data:yrs.map(y=>1-top.reduce((a,id)=>a+(val(y,id,'market_share')||0),0)),borderColor:css('--muted'),backgroundColor:css('--muted')+'33',fill:'stack',pointRadius:0});
-  chart('mk-brand-share',{type:'line',data:{labels:yrs,datasets:shareSets},options:{scales:{y:{stacked:true,max:1,...fmtAxis('pct')}}}});
+  chart('mk-brand-share',{type:'line',data:{labels:yrs,datasets:shareSets},options:{scales:{y:{stacked:true,min:0,max:1,...fmtAxis('pct')}}}});
   chart('mk-brand-rep',{type:'line',data:{labels:yrs,datasets:top.map((id,i)=>({label:nm(id),data:yrs.map(y=>val(y,id,'reputation')),borderColor:pal()[i],pointRadius:0,borderWidth:2}))},options:{scales:{y:fmtAxis('pct')}}})}
  lines('mk-index',[{label:'Preisindex',get:x=>x.price_index},{label:'Bevölkerung',get:x=>x.population_index}]);
  lines('mk-fx',[{label:'CHF pro EUR',get:x=>x.fx_rate},{label:'Export (Einheiten)',get:x=>x.export_units,axis:'y2'}]);
