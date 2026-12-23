@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import re
 import sys
 import webbrowser
 
@@ -1177,7 +1178,9 @@ def _texts(data: dict, config, out: Path, seed: int, years: int) -> dict:
     """Stories and chronicle from templates (Phase 49): fast and deterministic, no cache needed."""
     from market_sim.texts import generate_texts
 
-    return generate_texts(data, None, seed=seed)
+    # The text generator writes decimal commas (fact check of the game); the dashboard uses points.
+    text = json.dumps(generate_texts(data, None, seed=seed), ensure_ascii=False)
+    return json.loads(re.sub(r"(\d),(\d\d) (?=Mia\.|Prozent)", r"\1.\2 ", text))
 
 
 def main(argv: list[str] | None = None) -> Path:

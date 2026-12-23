@@ -175,3 +175,15 @@ def test_dashboard_text_flags(monkeypatch):
     assert default == legacy
     default.pop("texts")
     assert default == disabled
+
+
+def test_every_event_of_the_simulation_has_a_sentence():
+    import re
+    from pathlib import Path
+    from market_sim.chronicle_templates import EVENT_TEMPLATES
+
+    source = Path(__file__).parents[1]
+    names = {name for path in source.glob("*.py")
+             for name in re.findall(r'"event": "([a-z_]+)"', path.read_text(encoding="utf-8"))}
+    assert len(names) > 40
+    assert sorted(names - set(EVENT_TEMPLATES)) == []

@@ -618,3 +618,57 @@ STORY_PROFIT: dict[str, list[str]] = {
         "{firma} schloss insgesamt mit einem Verlust von {gewinn} ab; das stärkste Jahr war Jahr {bestjahr}, das schwächste Jahr {schlechtjahr}.",
     ],
 }
+
+
+def _add(importance: int, key: str, *sentences: str) -> None:
+    EVENT_TEMPLATES[key] = [{"text": "{zeit} " + text, "when": None} for text in sentences]
+    EVENT_IMPORTANCE.setdefault(key, importance)
+
+
+# Events that used to appear with their internal English name. Everyday events rank low.
+_add(1, "account_opened", "eröffnete {firma} ein Zweitkonto.")
+_add(1, "bank_payout", "schüttete eine Bank Gewinn an ihre Eigentümer aus.")
+_add(6, "bundesbeitrag", "deckte der Bund einen Verlust der Post.")
+_add(1, "capacity_limit", "arbeitete {firma} an der Kapazitätsgrenze.", "war {firma} fast voll ausgelastet.")
+_add(1, "carrier_switch", "wechselte {firma} den Transporteur.")
+_add(5, "courier_bankrupt", "ging ein Kurier in Konkurs.")
+_add(3, "courier_closed", "stellte ein Kurier mangels Aufträgen den Betrieb ein.")
+_add(4, "courier_entry", "nahm ein neuer Kurier den Betrieb auf.")
+_add(2, "courier_region_closed", "zog sich ein Kurier aus einer Region zurück.")
+_add(2, "courier_region_opened", "eröffnete ein Kurier eine weitere Region.")
+_add(4, "courier_takeover", "übernahm ein Kurier einen Konkurrenten.")
+_add(2, "credit_rejected", "erhielt {firma} keinen Kredit.", "lehnte eine Bank einen Kredit für {firma} ab.")
+_add(2, "expand_started", "begann {firma} mit einem Ausbau.", "investierte {firma} in mehr Kapazität.")
+_add(6, "holding_acquisition", "kaufte die Holding von {firma} eine Tochterfirma.")
+_add(3, "holding_cover", "füllte eine Holding die Reserve von {firma} auf.")
+_add(4, "holding_daughter_lost", "verlor eine Holding ihre Tochter {firma}.")
+_add(4, "holding_no_cover", "stützte eine Holding ihre Tochter {firma} nicht mehr.")
+_add(1, "holding_sweep", "lieferte {firma} überschüssige Reserven an die Holding ab.")
+_add(1, "inflation", "stiegen die Preise im üblichen Rahmen weiter.")
+_add(3, "listed", "ging {firma} an die Börse.", "wurde die Aktie von {firma} erstmals gehandelt.")
+_add(1, "loan_granted", "nahm {firma} einen Investitionskredit auf.", "finanzierte eine Bank eine Investition von {firma}.")
+_add(7, "merger", "ging {firma} in einer Fusion auf.", "schloss sich {firma} mit einer anderen Firma zusammen.")
+_add(3, "policy_rate_changed", "änderte die SNB den Leitzins.")
+_add(7, "policy_rate_emergency", "griff die SNB ausserordentlich ein und änderte den Leitzins.")
+_add(4, "post_capacity", "baute die Post ihre Kapazität aus.")
+_add(2, "post_tariff", "passte die Post ihren Tarif an.")
+_add(2, "price_cut", "senkte {firma} die Preise deutlich.")
+_add(2, "price_increase", "erhöhte {firma} die Preise deutlich.", "schlug {firma} bei den Preisen spürbar auf.")
+_add(5, "recall", "musste {firma} Ware zurückrufen.", "schadete ein Rückruf dem Ruf von {firma}.")
+_add(1, "rnd_inherited", "startete {firma} mit dem Forschungsstand der Branche.")
+_add(1, "rnd_started", "begann {firma} ein Forschungsprojekt.")
+_add(3, "site_started", "begann {firma} mit dem Bau eines neuen Standorts.")
+_add(4, "stake_lost", "verlor eine Beteiligung von {firma} ihren ganzen Wert.")
+_add(2, "stake_sold", "verkaufte {firma} eine Beteiligung.")
+_add(1, "supplier_switch", "wechselte {firma} den wichtigsten Lieferanten.")
+_add(5, "takeover_blocked", "untersagte die Wettbewerbsaufsicht {firma} eine Übernahme.")
+_add(2, "transport_switch", "stellte {firma} den Transport um.")
+_add(1, "truck_bought", "kaufte {firma} einen Lastwagen.")
+_add(4, "truck_dealer_entry", "eröffnete ein neuer Lastwagenhändler.")
+_add(4, "truck_dealer_exit", "gab ein Lastwagenhändler auf.")
+_add(1, "truck_repaired", "musste {firma} einen Lastwagen reparieren lassen.")
+_add(1, "truck_returned", "gab {firma} einen geleasten Lastwagen zurück.")
+_add(1, "truck_scrapped", "wurde ein alter Lastwagen verschrottet.")
+_add(1, "truck_sold_used", "verkaufte {firma} einen gebrauchten Lastwagen.")
+_add(1, "bank_switched", "wechselte {firma} die Hausbank.")
+_add(2, "holding_request", "bat {firma} die Holding um Geld.")
