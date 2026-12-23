@@ -83,10 +83,10 @@ Detailansicht einer Firma, hier die Brauerei aus dem eigenen Spiel:
 
 ### Vergleich
 Bis zu 40 Firmen in einem Diagramm, wahlweise relativ zum Schnitt ihrer
-Stufe. Hier das Cash von drei Detailhändlern, die alle 50 Jahre im Markt
-waren, mit Tabelle zu bestem und schlechtestem Jahr.
+Stufe. Zum Start der Gewinn der fünf erfolgreichsten Firmen, mit Tabelle zu
+bestem und schlechtestem Jahr.
 
-![Vergleich von drei Detailhändlern](docs/bilder/dashboard_vergleich.png)
+![Vergleich der fünf erfolgreichsten Firmen](docs/bilder/dashboard_vergleich.png)
 
 ### Lieferkette
 Marge und Auslastung pro Stufe, verlorene Verkäufe, Bullwhip-Faktor,
