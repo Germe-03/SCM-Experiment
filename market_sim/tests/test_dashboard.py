@@ -233,3 +233,11 @@ def test_dashboard_overview_insights(tmp_path):
     html = write_dashboard_html({"meta": {}}, tmp_path / "d.html").read_text(encoding="utf-8")
     assert "function insightSentences" in html and "__INSIGHTS__" not in html
     assert 'id="ov-insights-list"' in html and "renderInsights();" in html
+
+
+def test_glossary_matching():
+    if not shutil.which("node"):
+        pytest.skip("node not installed")
+    check = Path(__file__).with_name("dashboard_glossary_check.cjs")
+    source = Path(__file__).parents[1] / "dashboard_glossary.js"
+    subprocess.run(["node", str(check), str(source)], check=True, capture_output=True, text=True)

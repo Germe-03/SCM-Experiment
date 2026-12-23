@@ -41,7 +41,8 @@ def write_dashboard_html(data: dict, path: str | Path) -> Path:
             .replace("__SEARCH__", Path(__file__).with_name("dashboard_search.js").read_text(encoding="utf-8"))
             .replace("__HOLDINGS__", Path(__file__).with_name("dashboard_holdings.js").read_text(encoding="utf-8"))
             .replace("__TRUCKS__", trucks).replace("__FINANCIALS__", financials)
-            .replace("__CARRIERS__", Path(__file__).with_name("dashboard_carriers.js").read_text(encoding="utf-8")))
+            .replace("__CARRIERS__", Path(__file__).with_name("dashboard_carriers.js").read_text(encoding="utf-8"))
+            .replace("__GLOSSARY__", Path(__file__).with_name("dashboard_glossary.js").read_text(encoding="utf-8")))
     target.write_text(html, encoding="utf-8")
     return target
 
@@ -135,6 +136,8 @@ td.num,th.num{text-align:right}tbody tr.click{cursor:pointer}tbody tr.click:hove
 body:has(dialog[open]){overflow:hidden}
 #quick-search{width:min(540px,94vw);border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:18px}#quick-search::backdrop{background:#0008}
 #search-query{width:100%;margin:12px 0 6px}#search-results{max-height:50vh;overflow:auto}#search-results [role=option]{cursor:pointer;padding:8px 10px;border-radius:6px;overflow-wrap:anywhere}#search-results [aria-selected=false]:hover{background:var(--soft)}#search-results [aria-selected=true]{background:var(--brand);color:var(--brand-ink)}
+.gl,.kpi span .gl{display:inline;font-size:inherit}.gl{text-decoration:underline dotted;text-decoration-thickness:1px;text-underline-offset:3px;cursor:help}
+#glossary{width:min(640px,95vw);max-height:90vh;overflow:auto;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:20px}#glossary::backdrop{background:#0008}#glossary dt{font-weight:600;margin-top:12px}#glossary dd{margin:2px 0 0;color:var(--muted)}
 #flow{width:min(1040px,96vw);max-height:94vh;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:inherit;padding:18px 22px;box-shadow:0 8px 30px #0003}
 #flow::backdrop{background:#0006}.flow-head{display:flex;gap:8px;align-items:center}.flow-head h3{margin:0;margin-right:auto}
 #flow text:not([fill]){fill:currentColor}.flow-node[tabindex]{cursor:pointer}.flow-node.off{opacity:.4}.flow-node[tabindex]:hover rect,.flow-node:focus rect{stroke-width:3.5}.flow-node:focus{outline:none}
@@ -152,6 +155,7 @@ body:has(dialog[open]){overflow:hidden}
    <button class="btn" id="range-next" title="Späterer Zeitraum" aria-label="Späterer Zeitraum">›</button>
    <select id="range-quick" aria-label="Schnellwahl Zeitraum"><option value="">Schnellwahl</option><option value="all">Alle Jahre</option><option value="10">Letzte 10</option><option value="20">Letzte 20</option></select>
    <button class="btn" id="search-open" aria-haspopup="dialog" aria-controls="quick-search" aria-keyshortcuts="/ Control+k" title="Suchen (/ oder Strg+K)">⌕<span class="tool-text"> Suchen</span></button>
+   <button class="btn" id="glossary-open" aria-label="Begriffe erklärt" aria-haspopup="dialog">?<span class="tool-text"> Begriffe</span></button>
    <button class="btn" id="theme" aria-label="Hell oder dunkel umschalten">◐<span class="tool-text"> Darstellung</span></button>
   </div>
  </div>
@@ -372,6 +376,7 @@ body:has(dialog[open]){overflow:hidden}
  <div id="ch-list"></div>
 </section>
 </main>
+<dialog id="glossary" aria-labelledby="glossary-title"><div class="flow-head"><h3 id="glossary-title">Begriffe</h3><button class="btn" id="glossary-close" aria-label="Begriffe schliessen">✕</button></div><dl id="glossary-list"></dl></dialog>
 <dialog id="structure" aria-labelledby="structure-title"><div class="flow-head"><h3 id="structure-title">Marktaufbau</h3><button class="btn" id="structure-close" aria-label="Marktaufbau schliessen">✕</button></div><p class="hint">Von der Gründung bis zum Austritt. Wähle einen Balken für die Details. Esc schliesst das Fenster.</p><p class="hint" id="ms-legend"></p><div class="table-wrap structure" id="ms-timeline" style="max-height:none"></div></dialog>
 <dialog id="flow" aria-labelledby="flow-title"><div class="flow-head"><h3 id="flow-title"></h3><button class="btn" id="flow-prev" aria-label="Jahr davor">‹</button><button class="btn" id="flow-next" aria-label="Jahr danach">›</button><button class="btn" id="flow-close" aria-label="Schliessen">✕</button></div><div id="flow-body"></div><div id="flow-detail"></div><p class="hint" style="margin-top:10px">Schliessen mit Esc, Jahr wechseln mit den Pfeiltasten.</p></dialog>
 <button id="view-back" class="btn primary" aria-label="Zurück" title="Zurück" disabled>←</button>
@@ -1161,6 +1166,7 @@ __STOCK_COMPARE__
 __ETFS__
 __RND__
 __CARRIERS__
+__GLOSSARY__
 __TRUCKS__
 __HOLDINGS__
 __FINANCIALS__
