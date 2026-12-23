@@ -21,7 +21,7 @@ function renderCompareStock(root,ids,actorName,colorOf){
  root.querySelector('#cp-summary').innerHTML='<thead><tr><th>Firma</th><th>Letzter Kurs</th><th>Veränderung im Zeitraum</th><th>Höchstkurs</th><th>Tiefstkurs</th></tr></thead><tbody>'+ids.map(id=>{
   const name=actorName(id),color=colorOf(id),stats=stockStats(id,points),first='<td><span class="dot" style="background:'+esc(color)+'"></span>'+esc(name)+'</td>';
   if(!stats)return '<tr>'+first+'<td colspan="4">nicht an der Börse</td></tr>';
-  return '<tr>'+first+'<td class="num" data-value="'+stats.last+'">'+nf(stats.last,2)+' CHF</td><td class="num" data-value="'+(stats.change==null?'':stats.change*100)+'">'+pct(stats.change)+'</td><td class="num" data-value="'+stats.high+'">'+nf(stats.high,2)+' CHF (Jahr '+stats.highYear+')</td><td class="num" data-value="'+stats.low+'">'+nf(stats.low,2)+' CHF (Jahr '+stats.lowYear+')</td></tr>'
+  return '<tr>'+first+'<td class="num" data-value="'+stats.last+'">'+price(stats.last)+' CHF</td><td class="num" data-value="'+(stats.change==null?'':stats.change*100)+'">'+growth(stats.change)+'</td><td class="num" data-value="'+stats.high+'">'+price(stats.high)+' CHF (Jahr '+stats.highYear+')</td><td class="num" data-value="'+stats.low+'">'+price(stats.low)+' CHF (Jahr '+stats.lowYear+')</td></tr>'
  }).join('')+'</tbody>';
  root.querySelector('#cp-stock-norm').onchange=e=>{store.set('cmp-stock-norm',e.target.checked);renderCompare()};
  wireStockIndexSwitch(root,'cmp',renderCompare)
@@ -107,7 +107,7 @@ function renderStockExplorer(){
   let html='';
   ['Aktien','ETFs','Rohstoffe','Strom'].forEach(g=>{const r=rows.filter(x=>x.group===g).sort(cmp);if(!r.length)return;
    html+='<div class="ex-gh">'+g+' ('+r.length+')</div>'+r.map(x=>{const c=changes.get(x.key),col=c==null?'':(c>=0?'#1a9850':'#d73027');
-    return '<button class="ex-row'+(x.key===active?' active':'')+'" data-key="'+esc(x.key)+'"><span>'+esc(x.label)+'</span><span style="color:'+col+';white-space:nowrap">'+(c==null?'–':(c>=0?'+':'')+nf(c*100,1)+' %')+'</span></button>'}).join('')});
+    return '<button class="ex-row'+(x.key===active?' active':'')+'" data-key="'+esc(x.key)+'"><span>'+esc(x.label)+'</span><span style="color:'+col+';white-space:nowrap">'+(c==null?'–':growth(c,v=>(v>=0?'+':'')+nf(v*100,1)+' %'))+'</span></button>'}).join('')});
   card.querySelector('#ex-list').innerHTML=html||'<p class="hint" style="padding:8px">Keine Treffer.</p>'};
  const drawTypes=()=>{card.querySelector('#ex-types').innerHTML=TYPES.map(([k,l])=>'<button class="chip" data-type="'+k+'" aria-pressed="'+(fl.type===k)+'">'+l+'</button>').join('');
   const showSt=fl.type==='all'||fl.type==='s';['#ex-f-region','#ex-f-cat','#ex-f-stage'].forEach(s=>card.querySelector(s).style.display=showSt?'':'none')};
@@ -129,8 +129,8 @@ function renderStockExplorer(){
   if(!norm&&withIndex)opts.scales.y2={position:'right',grid:{display:false},title:{display:true,text:'Indexstand'},...fmtAxis()};
   opts.plugins.legend={display:true,labels:{boxWidth:10,font:{size:11}}};
   chart('ex-chart',{type:'line',data:{labels:points.map(i=>eff==='year'?'Jahr '+D.stocks.years[i]:stockLabel(i,eff)),datasets},options:opts});
-  const s=exStats(raw),u=item.type==='s'?' CHF':item.type==='e'?'':' %';
-  statsEl.innerHTML=s?'<b>'+esc(item.label)+'</b>: Letzter Wert '+nf(s.last,2)+u+' · Veränderung '+(s.change==null?'–':(s.change>=0?'+':'')+nf(s.change*100,1)+' %')+' · Hoch '+nf(s.high,2)+u+' · Tief '+nf(s.low,2)+u:'<b>'+esc(item.label)+'</b>: keine Werte im gewählten Zeitraum.'};
+  const s=exStats(raw),u=item.type==='s'?' CHF':item.type==='e'?'':' %',fx=item.type==='s'?price:v=>nf(v,2);
+  statsEl.innerHTML=s?'<b>'+esc(item.label)+'</b>: Letzter Wert '+fx(s.last)+u+' · Veränderung '+(s.change==null?'–':growth(s.change,v=>(v>=0?'+':'')+nf(v*100,1)+' %'))+' · Hoch '+fx(s.high)+u+' · Tief '+fx(s.low)+u:'<b>'+esc(item.label)+'</b>: keine Werte im gewählten Zeitraum.'};
  store.set('sx-ex-active',active);
  card.querySelector('#ex-types').onclick=e=>{const b=e.target.closest('button[data-type]');if(!b)return;fl.type=b.dataset.type;saveFl();drawTypes();drawList()};
  card.querySelector('#ex-search').oninput=e=>{fl.q=e.target.value;saveFl();drawList()};

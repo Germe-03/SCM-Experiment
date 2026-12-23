@@ -2,7 +2,7 @@
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
 const src = fs.readFileSync(process.argv[2], 'utf8');
 const from = src.indexOf('const stepDigits='), to = src.indexOf('const unitFmt=');
-const nf = src.split('\n').find(l => l.startsWith('const nf='));
+const nf = src.split('\n').filter(l => /^const (noNeg0|nf)=/.test(l)).join('\n');
 const context = {Intl};
 vm.createContext(context);
 vm.runInContext((nf + '\n' + src.slice(from, to)).replace(/^const /gm, 'var '), context);

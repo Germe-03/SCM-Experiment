@@ -12,7 +12,7 @@ function etfRow(def,points){
  points.forEach(i=>{const value=levels[i];if(value==null)return;if(first===null)first=i;last=i});
  const firms=first===null?0:(D.etfs.members?.[def.id]?.[last]??0),level=first===null?null:levels[last];
  const change=level!=null&&levels[first]>0?level/levels[first]-1:null,top=first===null?null:etfWeights(def,last)[0];
- return '<tr class="click" tabindex="0" data-etf="'+esc(def.id)+'"><td>'+esc(etfName(def))+'</td><td class="num" data-value="'+firms+'">'+nf(firms,0)+'</td><td class="num" data-value="'+(level==null?'':level)+'">'+(level==null?'–':nf(level,2))+'</td><td class="num" data-value="'+(change==null?'':change*100)+'">'+(change==null?'–':pct(change))+'</td><td>'+(top?actorLabel(top.id)+' ('+pct(top.weight)+')':'–')+'</td></tr>'
+ return '<tr class="click" tabindex="0" data-etf="'+esc(def.id)+'"><td>'+esc(etfName(def))+'</td><td class="num" data-value="'+firms+'">'+nf(firms,0)+'</td><td class="num" data-value="'+(level==null?'':level)+'">'+(level==null?'–':nf(level,2))+'</td><td class="num" data-value="'+(change==null?'':change*100)+'">'+(change==null?'–':growth(change))+'</td><td>'+(top?actorLabel(top.id)+' ('+pct(top.weight)+')':'–')+'</td></tr>'
 }
 function renderEtfs(){
  try{renderStockExplorer()}catch(err){console.error(err)}
@@ -38,7 +38,7 @@ function renderEtfMembers(){
  if(!def){target.innerHTML='';return}
  const points=stockPoints('week'),levels=D.etfs.levels[def.id]||[];
  let last=null;points.forEach(i=>{if(levels[i]!=null)last=i});
- target.innerHTML='<h3>Mitglieder: '+esc(etfName(def))+'</h3>'+(last===null?empty('Im Zeitraum ohne Kurs.'):'<div class="table-wrap"><table id="etf-member-table"><thead><tr><th>Firma</th><th>Gewicht</th><th>Kurs</th></tr></thead><tbody>'+etfWeights(def,last).map(entry=>{const price=D.stocks.prices[entry.id]?.[last];return '<tr><td><a href="#firms" data-firm="'+esc(entry.id)+'">'+actorLabel(entry.id)+'</a></td><td class="num" data-value="'+entry.weight*100+'">'+pct(entry.weight)+'</td><td class="num" data-value="'+(price==null?'':price)+'">'+(price==null?'–':nf(price,2)+' CHF')+'</td></tr>'}).join('')+'</tbody></table></div>');
+ target.innerHTML='<h3>Mitglieder: '+esc(etfName(def))+'</h3>'+(last===null?empty('Im Zeitraum ohne Kurs.'):'<div class="table-wrap"><table id="etf-member-table"><thead><tr><th>Firma</th><th>Gewicht</th><th>Kurs</th></tr></thead><tbody>'+etfWeights(def,last).map(entry=>{const px=D.stocks.prices[entry.id]?.[last];return '<tr><td><a href="#firms" data-firm="'+esc(entry.id)+'">'+actorLabel(entry.id)+'</a></td><td class="num" data-value="'+entry.weight*100+'">'+pct(entry.weight)+'</td><td class="num" data-value="'+(px==null?'':px)+'">'+(px==null?'–':price(px)+' CHF')+'</td></tr>'}).join('')+'</tbody></table></div>');
  wireFirmLinks(target)
 }
 

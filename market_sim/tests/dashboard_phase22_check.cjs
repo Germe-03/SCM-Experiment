@@ -10,7 +10,7 @@ const context = {
   stockNormal: (vs, base) => {base = base ?? vs.find(v => v != null && v > 0); return vs.map(v => v == null || !base ? null : 100 * v / base)},
   stockDataset: (label, data, borderColor, borderWidth = 2) => ({label, data, borderColor, borderWidth}),
   stockOptions: () => ({scales: {x: {}, y: {title: {}}}}), chart: (id, cfg) => charts.set(id, cfg), fmtAxis: () => ({}),
-  nf: String, pct: v => v == null ? '—' : Math.round(v * 100) + '%', esc: String, pal: () => ['c0', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'grey'],
+  nf: String, price: String, growth: (v, f) => f ? f(v) : v == null ? '—' : Math.round(v * 100) + '%', pct: v => v == null ? '—' : Math.round(v * 100) + '%', esc: String, pal: () => ['c0', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'grey'],
   renderCompare: () => {}};
 vm.createContext(context);
 vm.runInContext(source, context);

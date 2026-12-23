@@ -19,7 +19,7 @@ const context = {D, S, range, $, store:{get:(k,d)=>d,set(){}}, actorLabel:id=>D.
   stageColor:()=>({}), kpi:(label,value)=>label+': '+value, sumBy:(a,k)=>a.reduce((n,r)=>n+(r[k]||0),0),
   renderFirmDetail:()=>{}, wireFirmLinks:()=>{}, openTab:tab=>{S.tab=tab},
   navigateView:change=>change(), showTab:tab=>{S.tab=tab}, hideStructure(){S.structure=false},
-  nf: String, chf: String, pct: String, empty: String, fmtAxis: () => ({}),
+  nf: String, price: String, growth: String, chf: String, pct: String, empty: String, fmtAxis: () => ({}),
   pal: () => ['red','blue','green','orange','purple','cyan','pink','black'],
   chart: (id, cfg) => charts.set(id, cfg), lines: (id, series) => charts.set(id, series),
   render: () => vm.runInContext('renderStocks()', context)};

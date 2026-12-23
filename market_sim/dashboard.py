@@ -377,8 +377,14 @@ const KEY_EVENTS=new Set(['law_enacted','trend_change','recession','raw_material
 const firm=id=>D.firms[id],fname=id=>firm(id)?.name||bankActors()[id]?.name||bankActors()['bank:'+id]?.name||courierName(id)||id||'Markt';
 let _courierNames=null;const courierName=id=>{if(!id)return '';if(!_courierNames){_courierNames={};for(const r of D.carriers||[])if(r.kind==='courier'){_courierNames[r.carrier]=r.name;_courierNames['courier:'+r.carrier]=r.name}}return _courierNames[id]||''};
 const stageLabel=f=>f?.channel==='restaurant'?'Gastronomie':STAGE[f?.stage]||'';
-const nf=(v,d=0)=>v==null||isNaN(v)?'—':new Intl.NumberFormat('de-CH',{maximumFractionDigits:d}).format(v);
-const pct=v=>v==null||isNaN(v)?'—':new Intl.NumberFormat('de-CH',{style:'percent',maximumFractionDigits:1}).format(v);
+// Never print "-0": drop the sign when no digit is left after rounding.
+const noNeg0=s=>/[1-9]/.test(s)?s:s.replace(/^[-−]/,'');
+const nf=(v,d=0,min=0)=>v==null||isNaN(v)?'—':noNeg0(new Intl.NumberFormat('de-CH',{minimumFractionDigits:min,maximumFractionDigits:Math.max(d,min)}).format(v));
+const pct=v=>v==null||isNaN(v)?'—':noNeg0(new Intl.NumberFormat('de-CH',{style:'percent',maximumFractionDigits:1}).format(v));
+// Share prices: whole francs from 1'000, two decimals from 1 CHF, up to four below.
+const price=v=>Math.abs(v)>=1000?nf(v):Math.abs(v)>=1?nf(v,2,2):nf(v,4);
+// Changes above 1000 % read better as a factor (value is the relative change).
+const growth=(v,fmt=pct)=>v!=null&&v>10?nf(v+1)+'-fach':fmt(v);
 const chf=v=>{if(v==null||isNaN(v))return'—';const a=Math.abs(v);return a>=1e9?mia(v/1e9):a>=1e6?nf(v/1e6,1)+' Mio. CHF':nf(v)+' CHF'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('bm-'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('bm-'+k,JSON.stringify(v))}catch{}}};
@@ -508,7 +514,7 @@ document.addEventListener('click',e=>{const link=e.target.closest('[data-bank]')
 // --- helpers -------------------------------------------------------------
 const sumBy=(arr,k)=>arr.reduce((a,x)=>a+(+x[k]||0),0);
 const kpi=(label,value,note='',cls='')=>`<div class="kpi"><span>${esc(label)}</span><b>${value}</b><small class="${cls}">${note}</small></div>`;
-function trend(a,b,fmt=pct){if(a==null||b==null||!isFinite(a)||!a)return['',''];const d=(b-a)/Math.abs(a);return[`${d>=0?'▲':'▼'} ${pct(Math.abs(d))} seit Jahr ${range.from}`,d>=0?'up':'down']}
+function trend(a,b,fmt=pct){if(a==null||b==null||!isFinite(a)||!a)return['',''];const d=(b-a)/Math.abs(a);return[`${d>=0?'▲':'▼'} ${d>=0?growth(d):pct(-d)} seit Jahr ${range.from}`,d>=0?'up':'down']}
 const evs=()=>D.events.filter(e=>inRange(e.year));
 const firmProfit=id=>firm(id).yearly.filter(y=>inRange(y.year)).reduce((a,y)=>a+(y.profit||0),0);
 const status=f=>f.exit_year?`<span class="badge off">Jahr ${f.entry_year||1}–${f.exit_year}, ausgeschieden</span>`:`<span class="badge ok">aktiv seit Jahr ${f.entry_year||1}</span>`;
@@ -522,7 +528,7 @@ function renderOverview(){const s=sys(),first=s[0],last=s.at(-1);const e=evs();
  const [pt,pc]=trend(first.total_profit,last.total_profit);
  $('#ov-kpis').innerHTML=[kpi('Gewinn aller Firmen (Jahr '+last.year+')',chf(last.total_profit),pt,pc),kpi('Service-Level im Schnitt',pct(s.reduce((a,x)=>a+x.service_level,0)/s.length),'Anteil der bedienten Nachfrage'),
   kpi('Aktive Firmen am Ende',nf(active),[[(last.active_firms_retailer||0)-(last.active_restaurants||0),'Läden'],[last.active_restaurants,'Gastro'],[last.active_firms_wholesaler,'Grosshandel'],[last.active_firms_distributor,'Verteilung'],[last.active_firms_factory,'Hersteller']].map(([n,l])=>(n||0)+' '+l).join(', ')),kpi('Markteintritte',nf(sumBy(s,'market_entries')),'im Zeitraum'),
-  kpi('Konkurse',nf(sumBy(s,'bankruptcies')),nf(sumBy(s,'takeovers'))+' Übernahmen'),kpi('Preisindex',nf(last.price_index,2),'Jahr 1 = 1.00')].join('');
+  kpi('Konkurse',nf(sumBy(s,'bankruptcies')),nf(sumBy(s,'takeovers'))+' Übernahmen'),kpi('Preisindex',nf(last.price_index,2,2),'Jahr 1 = 1.00')].join('');
  const ss=sys();chart('ov-profit',{type:'bar',data:{labels:ss.map(x=>x.year),datasets:[{label:'Gewinn (CHF)',data:ss.map(x=>x.total_profit),backgroundColor:ss.map(x=>x.total_profit>=0?pal()[0]+'aa':css('--bad')+'aa'),yAxisID:'y',order:2},{type:'line',label:'Service-Level (%)',data:ss.map(x=>x.service_level),borderColor:pal()[1],pointRadius:0,borderWidth:2,yAxisID:'y2',order:1}]},
   options:{scales:{x:{grid:{display:false}},y:fmtAxis('chf'),y2:{position:'right',min:0,max:1,grid:{display:false},...fmtAxis('pct')}}}});
  lines('ov-firms',byGroup('active_firms_',()=>1,undefined,true),{});
@@ -789,7 +795,7 @@ function stockStageSeries(group){const s=D.stocks,ids=Object.keys(s.prices).filt
 function renderStocks(){const s=D.stocks||{days:[],years:[],index:[],prices:{}},all=stockPoints('week'),period=S.stockPeriod||'week',points=stockPoints(period),ids=Object.keys(s.prices).filter(id=>all.some(i=>s.prices[id][i]!=null));
  S.stockFirms=(S.stockFirms||[]).filter(id=>ids.includes(id)).slice(0,5);
  const last=sys().at(-1)||{},base=all.map(i=>s.index[i]).find(v=>v>0),end=last.stock_index,change=base&&end?end/base-1:null;
- $('#sx-kpis').innerHTML=[kpi('Indexstand',last.listed_firms?nf(end,2):'–'),kpi('Veränderung im Zeitraum',pct(change)),kpi('Kotierte Firmen',nf(last.listed_firms||0)),kpi('Gesamter Börsenwert',chf(last.market_cap))].join('');
+ $('#sx-kpis').innerHTML=[kpi('Indexstand',last.listed_firms?nf(end,2):'–'),kpi('Veränderung im Zeitraum',growth(change)),kpi('Kotierte Firmen',nf(last.listed_firms||0)),kpi('Gesamter Börsenwert',chf(last.market_cap))].join('');
  $$('#sx-period button').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.period===period);b.onclick=()=>{S.stockPeriod=b.dataset.period;render()}});
  $('#fi-stock-empty').textContent=all.some(i=>s.index[i]>0)?'':'Keine Börsenkurse im gewählten Zeitraum.';
  chart('fi-stocks',{type:'line',data:{labels:points.map(i=>stockLabel(i,period)),datasets:[stockDataset('Börsenindex',points.map(i=>s.index[i]),pal()[0],3),{...stockDataset('SNB-Leitzins',points.map(i=>D.system.find(y=>y.year===s.years[i])?.policy_rate??null),pal()[4],1),yAxisID:'y2',stepped:true}]},options:stockOptions(points,period,true)});
@@ -801,9 +807,9 @@ function renderStocks(){const s=D.stocks||{days:[],years:[],index:[],prices:{}},
  $('#sx-index-switch').innerHTML=stockIndexSwitch('sx',true);wireStockIndexSwitch($('#sx-index-switch'),'sx',render);renderStockChart('sx-compare',S.stockFirms,stockIndexShown('sx',true),period,null);renderEtfs();
  const first=all[0],final=all.at(-1),rows=ids.filter(id=>s.prices[id][final]!=null).map(id=>({id,price:s.prices[id][final],cap:s.prices[id][final]*(D.meta.shares_per_firm||1000000),change:s.prices[id][first]>0?s.prices[id][final]/s.prices[id][first]-1:null}));
  const name=r=>`<a href="#firms" data-firm="${esc(r.id)}">${actorLabel(r.id)}</a>`;
- $('#sx-top').innerHTML='<thead><tr><th>Name</th><th>Stufe</th><th>Kurs</th><th>Veränderung</th><th>Börsenwert</th></tr></thead><tbody>'+rows.sort((a,b)=>b.cap-a.cap).slice(0,10).map(r=>`<tr class="click" tabindex="0" data-stock-add="${esc(r.id)}"><td>${name(r)}</td><td>${esc(fmGroupLabel(fmGroup(firm(r.id))))}</td><td class="num" data-value="${r.price}">${nf(r.price,4)} CHF</td><td class="num" data-value="${r.change==null?'':(r.change)*100}">${pct(r.change)}</td><td class="num" data-value="${r.cap}">${chf(r.cap)}</td></tr>`).join('')+(rows.length?'':'<tr><td colspan="5">Keine kotierten Firmen am Ende des Zeitraums.</td></tr>')+'</tbody>';
+ $('#sx-top').innerHTML='<thead><tr><th>Name</th><th>Stufe</th><th>Kurs</th><th>Veränderung</th><th>Börsenwert</th></tr></thead><tbody>'+rows.sort((a,b)=>b.cap-a.cap).slice(0,10).map(r=>`<tr class="click" tabindex="0" data-stock-add="${esc(r.id)}"><td>${name(r)}</td><td>${esc(fmGroupLabel(fmGroup(firm(r.id))))}</td><td class="num" data-value="${r.price}">${price(r.price)} CHF</td><td class="num" data-value="${r.change==null?'':(r.change)*100}">${growth(r.change)}</td><td class="num" data-value="${r.cap}">${chf(r.cap)}</td></tr>`).join('')+(rows.length?'':'<tr><td colspan="5">Keine kotierten Firmen am Ende des Zeitraums.</td></tr>')+'</tbody>';
  $$('#sx-top [data-stock-add]').forEach(r=>{r.onclick=e=>{if(!e.target.closest('[data-firm]'))addStock(r.dataset.stockAdd)};r.onkeydown=e=>{if(e.target===r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();addStock(r.dataset.stockAdd)}}});wireFirmLinks($('#sx-top'));
- const movers=rows.filter(r=>r.change!=null),list=(title,rs)=>'<h4>'+title+'</h4><ul class="list">'+(rs.length?rs.map(r=>`<li>${name(r)} <span>${pct(r.change)}</span></li>`).join(''):'<li>Keine Firmen mit passenden Kursen.</li>')+'</ul>';
+ const movers=rows.filter(r=>r.change!=null),list=(title,rs)=>'<h4>'+title+'</h4><ul class="list">'+(rs.length?rs.map(r=>`<li>${name(r)} <span>${growth(r.change)}</span></li>`).join(''):'<li>Keine Firmen mit passenden Kursen.</li>')+'</ul>';
  $('#sx-movers').innerHTML=list('Gewinner',movers.filter(r=>r.change>0).sort((a,b)=>b.change-a.change).slice(0,5))+list('Verlierer',movers.filter(r=>r.change<0).sort((a,b)=>a.change-b.change).slice(0,5));wireFirmLinks($('#sx-movers'));
  chart('sx-stages',{type:'line',data:{labels:points.map(i=>stockLabel(i,period)),datasets:FM_GROUPS.filter(g=>g!=='bank'&&g!=='courier').map(g=>{const values=stockStageSeries(g);return stockDataset(fmGroupLabel(g),stockNormal(points.map(i=>values[i]),all.map(i=>values[i]).find(v=>v>0)),stageColor()[g])})},options:stockOptions(points,period)});
  $('#sx-events').innerHTML=eventList((D.events||[]).filter(e=>inRange(e.year)&&['exchange_opened','listed','delisted'].includes(e.event)))

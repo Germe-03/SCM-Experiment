@@ -90,11 +90,11 @@ const context = {
     if (!elements.has(selector)) elements.set(selector, {innerHTML: ''});
     return elements.get(selector);
   },
-  fmtAxis: () => ({}),
   $$: () => [],
   chart: (id, config) => charts.set(id, config),
   esc: String,
   nf: (value, digits) => String(value),
+  fmtAxis: () => ({}),
   pct: value => String(value),
   chf: value => String(value),
   pal: () => ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
