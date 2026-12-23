@@ -117,6 +117,6 @@ function renderStatements(){
     {label:'Reingewinn',data:years.map(r=>fsNumber((r.income_statement||{}).net_income)),backgroundColor:colors[2]}
    ]
   },
-  options:{responsive:true,maintainAspectRatio:false,scales:{y:{ticks:{callback:v=>chf(v)}}}}
+  options:{responsive:true,maintainAspectRatio:false,scales:{y:{title:{display:true,text:'CHF'},...fmtAxis('chf')}}}
  })
 }

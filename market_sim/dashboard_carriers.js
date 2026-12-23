@@ -52,8 +52,8 @@ function renderCouriers(){
   {type:'line',label:'Posttarif (CHF pro Einheit und km)',data:yearsWithRows.map(row=>row?.tariff??null),borderColor:pal()[1],pointRadius:0,borderWidth:2,yAxisID:'y1',order:1}
  ]},options:{scales:{
   x:{grid:{display:false}},
-  y:{title:{display:true,text:'Mio. CHF'},ticks:{callback:value=>nf(value,1)}},
-  y1:{position:'right',grid:{display:false},title:{display:true,text:'CHF pro Einheit und km'},ticks:{callback:value=>nf(value,3)}}
+  y:{title:{display:true,text:'Mio. CHF'},...fmtAxis()},
+  y1:{position:'right',grid:{display:false},title:{display:true,text:'CHF pro Einheit und km'},...fmtAxis()}
  }}});
 
  const courierDelay=year=>{
@@ -64,7 +64,7 @@ function renderCouriers(){
  chart('tr-delay',{type:'line',data:{labels:years,datasets:[
   {label:'Post',data:yearsWithRows.map(row=>row?.mean_delay_days??null),borderColor:pal()[0],pointRadius:0,borderWidth:2},
   {label:'Kuriere',data:years.map(courierDelay),borderColor:pal()[1],pointRadius:0,borderWidth:2}
- ]},options:{scales:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:{callback:value=>nf(value,1)}}}}});
+ ]},options:{scales:{x:{grid:{display:false}},y:{beginAtZero:true,...fmtAxis()}}}});
 
  const cfleet=((D.trucks&&D.trucks.fleet)||[]).filter(r=>r.kind==='carrier');
  const hasTrucks=rows.some(r=>r.trucks!=null)||cfleet.length;
@@ -76,7 +76,7 @@ function renderCouriers(){
    {label:'Lastwagen der Post',data:years.map(y=>cnt(y,r=>r.carrier==='post')),backgroundColor:pal()[0]+'cc'},
    {label:'Lastwagen der Kuriere',data:years.map(y=>cnt(y,r=>r.carrier!=='post')),backgroundColor:pal()[1]+'cc'},
    {type:'line',label:'Kosten Lastwagen (CHF)',data:years.map(y=>rows.filter(r=>r.year===y).reduce((a,r)=>a+(+r.truck_cost||0),0)),borderColor:pal()[2],pointRadius:0,borderWidth:2,yAxisID:'y1'}]},
-   options:{scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,title:{display:true,text:'Anzahl Lastwagen'}},y1:{position:'right',grid:{display:false},title:{display:true,text:'CHF'},ticks:{callback:v=>chf(v)}}}}})
+   options:{scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,title:{display:true,text:'Anzahl Lastwagen'}},y1:{position:'right',grid:{display:false},title:{display:true,text:'CHF'},...fmtAxis('chf')}}}})
  }
  const regions=D.regions||[],counts=couriersByRegion(lastYear);
  const map=$('#tr-map');

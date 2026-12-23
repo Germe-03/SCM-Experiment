@@ -90,6 +90,7 @@ const context = {
     if (!elements.has(selector)) elements.set(selector, {innerHTML: ''});
     return elements.get(selector);
   },
+  fmtAxis: () => ({}),
   $$: () => [],
   chart: (id, config) => charts.set(id, config),
   esc: String,

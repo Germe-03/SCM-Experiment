@@ -155,7 +155,7 @@ function openHoldingPopup(hid){
  m.addEventListener('click',e=>{const fl=e.target.closest('[data-hgp-firm]');if(fl){e.preventDefault();const id=fl.dataset.hgpFirm;hgPopupClose();if(typeof showActor==='function')showActor(id);return}if(e.target===m||e.target.closest('[data-hg-close]'))hgPopupClose()});
  document.addEventListener('keydown',function esc_(e){if(e.key==='Escape'){hgPopupClose();document.removeEventListener('keydown',esc_)}});
  const base={responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:true}}};
- const axis=f=>({ticks:{callback:v=>f==='chf'?fmtChf(v):f==='pct'?fmtPct(v):v}});
+ const axis=f=>({...(f==='chf'?{title:{display:true,text:'CHF'}}:{}),ticks:{callback:typeof tickFmt==='function'?tickFmt(f==='chf'||f==='pct'?f:'num'):v=>v}});
  const tip=f=>({callbacks:{label:c=>c.dataset.label+': '+(f==='chf'?fmtChf(c.parsed.y):f==='pct'?fmtPct(c.parsed.y):c.parsed.y)}});
  const line=(label,data,i,extra)=>({label,data,borderColor:col(i),backgroundColor:col(i),pointRadius:0,borderWidth:2,...(extra||{})});
  const opt=f=>({...base,plugins:{...base.plugins,tooltip:tip(f)},scales:{y:axis(f)}});

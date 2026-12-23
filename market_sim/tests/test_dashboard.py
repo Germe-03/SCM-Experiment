@@ -170,6 +170,14 @@ def test_disabled_banking_and_stocks():
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node is optional for Python-only installations")
+def test_dashboard_axis_ticks():
+    from market_sim import dashboard
+
+    subprocess.run(["node", str(Path(__file__).with_name("dashboard_axis_check.cjs")), dashboard.__file__],
+                   check=True)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node is optional for Python-only installations")
 def test_dashboard_shows_billions_as_mia():
     import market_sim.dashboard as dashboard
     subprocess.run(["node", str(Path(__file__).with_name("dashboard_money_check.cjs")), dashboard.__file__],

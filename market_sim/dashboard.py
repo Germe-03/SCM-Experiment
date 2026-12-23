@@ -448,7 +448,7 @@ const charts=[];
 function destroy(){while(charts.length)charts.pop().destroy()}
 function chart(id,cfg){const el=document.getElementById(id);if(!el)return;const old=window.Chart?.getChart(el);if(old){old.destroy();const k=charts.indexOf(old);if(k>=0)charts.splice(k,1)}el.setAttribute('role','img');el.setAttribute('aria-label',el.closest('.card')?.querySelector('h3')?.textContent||id);
  Chart.defaults.color=css('--muted');Chart.defaults.borderColor=css('--line');Chart.defaults.font.family='system-ui,-apple-system,Segoe UI,sans-serif';
- const o=cfg.options||{};cfg.options={responsive:true,maintainAspectRatio:false,animation:matchMedia('(prefers-reduced-motion: reduce)').matches?false:{duration:250},interaction:{mode:'index',intersect:false},
+ const o=cfg.options||{};Chart.defaults.locale='de-CH';cfg.options={responsive:true,maintainAspectRatio:false,animation:matchMedia('(prefers-reduced-motion: reduce)').matches?false:{duration:250},interaction:{mode:'index',intersect:false},
   plugins:{legend:{display:cfg.data.datasets.length>1,labels:{boxWidth:12,usePointStyle:true}},tooltip:{itemSort:(a,b)=>b.parsed.y-a.parsed.y},...(o.plugins||{})},...o};
  applyUnits(id,cfg);charts.push(new Chart(el,cfg))}
 // Hover mode for side-by-side stacks: the bar nearest to the mouse decides which stack is shown.
@@ -469,17 +469,30 @@ const CHART_UNITS={'ov-profit':{y:'CHF',y2:'Service-Level (%)'},'ov-firms':{y:'A
 'ba-loans':{y:'CHF'},'ba-new':{y:'CHF',y2:'Anzahl Neukredite'},'ba-defaults':{y:'CHF'},'ba-interest':{y:'CHF'},'ba-deposit':{y:'CHF'},'fi-pd':{y:'CHF'},'ba-leasing':{y:'CHF',y2:'Anzahl Leasingverträge'},
 'cm-chart':{y:'~Rohstoffpreisindex (%)'},'el-chart':{y:'~Strompreisindex (%)',y2:'CHF'},'tr-shares':{y:'~Anteil am Transport (%)'},'tr-delay':{y:'Verzögerung (Tage)'},
 'tr-fleet':{y:'Anzahl Lastwagen'},'tr-dealer-rev':{y:'CHF'},'tr-dealer-jobs':{y:'Anzahl Aufträge / Verträge'},'tr-carrier-fleet':{y:'Anzahl Lastwagen'},'tr-carrier-cost':{y:'CHF'},'tr-flow':{y:'Anzahl Lastwagen'},'tr-price':{y:'CHF'}};
+// Decimals needed so that neighbouring ticks (spaced by step) never print the same text.
+const stepDigits=s=>{let d=0;while(d<6&&Math.abs(s*10**d-Math.round(s*10**d))>1e-6*s*10**d)d++;return d};
+// Common tick formatter. CHF ticks are short ("5 Mia.") because the axis title already says CHF.
+const tickFmt=kind=>{const fn=(v,i,ticks)=>{if(kind==='int')return Number.isInteger(v)?nf(v):'';
+ const gaps=(ticks||[]).slice(1).map((t,k)=>Math.abs(t.value-ticks[k].value)).filter(g=>g>0),step=gaps.length?Math.min(...gaps):Math.abs(v)||1;
+ if(kind==='pct')return nf(v*100,stepDigits(step*100))+'%';
+ const a=Math.abs(v),u=kind!=='chf'?1:a>=1e9?1e9:a>=1e6?1e6:1;return nf(v/u,stepDigits(step/u))+(u===1e9?' Mia.':u===1e6?' Mio.':'')};fn.kind=kind;return fn};
 const unitFmt=spec=>{let [t,sfx]=String(spec).split('|');const raw=t[0]==='~';if(raw)t=t.slice(1);
  if(!raw&&/^(Mio\. )?CHF|\(CHF\)$/.test(t))return chf;if(!raw&&/\(%\)$|^%$/.test(t))return pct;
  if(sfx===undefined){const m=t.match(/\(([^)]+)\)$/);sfx=m?m[1]:/^Anzahl/.test(t)?'':t}
  return v=>nf(v,Number.isInteger(v)?0:Math.abs(v)<10?2:1)+(sfx?' '+sfx:'')};
 function applyUnits(id,cfg){const u=cfg.units||CHART_UNITS[id],o=cfg.options,sc=o.scales=o.scales||{},lab=cfg.data.labels||[];
  if(u)for(const [ax,spec] of Object.entries(u)){const title=String(spec).split('|')[0].replace(/^~/,'');sc[ax]={...(sc[ax]||{}),title:{display:true,text:title}};
-  if(ax!=='x'){const f=unitFmt(spec);if(!sc[ax].ticks?.callback&&(f===chf||f===pct))sc[ax].ticks={...(sc[ax].ticks||{}),callback:v=>f(v)}}}
+  if(ax!=='x'){const f=unitFmt(spec),t=sc[ax].ticks||{},kind=/^Anzahl/.test(title)?'int':f===chf?'chf':f===pct?'pct':'num';
+   if(kind==='int')sc[ax].ticks={...t,precision:0,callback:tickFmt(kind)};
+   else if(!t.callback||t.callback.kind==='num')sc[ax].ticks={...t,callback:tickFmt(kind)}}}
+ for(const [k,a] of Object.entries(sc)){const kind=a.ticks?.callback?.kind;if(kind==='chf'&&!a.title)a.title={display:true,text:'CHF'};
+  // Stacked shares that add up to 100 % (give or take rounding) must not open an axis up to 110 %.
+  if(kind==='pct'&&a.stacked&&a.max==null){const sum={};for(const d of cfg.data.datasets||[])if((d.yAxisID||'y')===k)(d.data||[]).forEach((v,i)=>{const key=i+'|'+(d.stack??'');sum[key]=(sum[key]||0)+(+v||0)});
+   const top=Math.max(0,...Object.values(sum));if(top>.995&&top<1.005)a.max=1}}
  if(!(u&&u.x)&&!sc.x?.title&&lab.length&&lab.every(l=>typeof l==='number'))sc.x={...(sc.x||{}),title:{display:true,text:'Jahr'}};
  if(u&&!o.plugins?.tooltip?.callbacks?.label){const p=o.plugins=o.plugins||{};p.tooltip={itemSort:(a,b)=>b.parsed.y-a.parsed.y,...(p.tooltip||{})};
   p.tooltip.callbacks={...(p.tooltip.callbacks||{}),label:c=>{const spec=u[c.dataset.yAxisID||'y'],v=c.parsed.y;return c.dataset.label+': '+(v==null?'–':spec?unitFmt(spec)(v):nf(v,2))}}}}
-const fmtAxis=f=>({ticks:{callback:v=>f==='chf'?chf(v):f==='pct'?pct(v):nf(v,2)}});
+const fmtAxis=f=>({ticks:{callback:tickFmt(f==='chf'||f==='pct'?f:'num')}});
 function lines(id,series,{fmt,stacked,area}={}){const s=sys();chart(id,{type:'line',data:{labels:s.map(x=>x.year),datasets:series.map((d,i)=>({label:d.label,data:s.map(d.get),borderColor:d.color||pal()[i%8],backgroundColor:(d.color||pal()[i%8])+(area?'55':'22'),fill:area?'stack':false,pointRadius:0,borderWidth:2,tension:.2,yAxisID:d.axis||'y'}))},
  options:{...(fmt==='chf'?{plugins:{tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${chf(c.parsed.y)}`}}}}:{}),scales:{x:{grid:{display:false}},y:{stacked:!!stacked,...fmtAxis(fmt),...(fmt==='pct'&&!stacked?{}:{})},...(series.some(d=>d.axis==='y2')?{y2:{position:'right',grid:{display:false},...fmtAxis(series.find(d=>d.axis==='y2').fmt)}}:{})}}})}
 const byStage=(prefix,fmt)=>STAGES.map(s=>({label:STAGE[s],get:x=>x[prefix+s],color:stageColor()[s],fmt}));
@@ -812,10 +825,10 @@ function renderCommodities(){const rows=(D.commodities||[]).filter(r=>inRange(r.
  chart('cm-chart',{type:'line',data:{labels:rows.map(r=>'Jahr '+r.year),datasets:names.map((n,i)=>({label:cmLabel(n),data:rows.map(r=>r.prices[n]*100),borderColor:pal()[i%pal().length],pointRadius:3,borderWidth:2,tension:.2}))},options:{scales:{y:{suggestedMin:60,suggestedMax:150,ticks:{callback:v=>v+' %'}}}}});
  const el=rows.filter(r=>r.electricity);$('#el-empty').textContent=el.length?'':'Kein Strompreis im gewählten Zeitraum.';
  const total=r=>Object.values(r.electricity.cost||{}).reduce((a,b)=>a+b,0);
- chart('el-chart',{type:'line',data:{labels:el.map(r=>'Jahr '+r.year),datasets:[{label:'Strompreisindex (%)',data:el.map(r=>r.electricity.index*100),borderColor:pal()[0],pointRadius:3,borderWidth:2,tension:.2,yAxisID:'y'},{label:'Stromkosten aller Firmen (CHF)',data:el.map(total),borderColor:pal()[3],pointRadius:3,borderWidth:2,tension:.2,yAxisID:'y2'}]},options:{scales:{y:{suggestedMin:50,ticks:{callback:v=>v+' %'}},y2:{position:'right',grid:{display:false},ticks:{callback:v=>chf(v)}}}}})}
+ chart('el-chart',{type:'line',data:{labels:el.map(r=>'Jahr '+r.year),datasets:[{label:'Strompreisindex (%)',data:el.map(r=>r.electricity.index*100),borderColor:pal()[0],pointRadius:3,borderWidth:2,tension:.2,yAxisID:'y'},{label:'Stromkosten aller Firmen (CHF)',data:el.map(total),borderColor:pal()[3],pointRadius:3,borderWidth:2,tension:.2,yAxisID:'y2'}]},options:{scales:{y:{suggestedMin:50,ticks:{callback:v=>v+' %'}},y2:{position:'right',grid:{display:false},...fmtAxis('chf')}}}})}
 function renderBankLoans(rows){
  const yrs=[...new Set(rows.map(b=>b.year))].sort((a,b)=>a-b),ids=[...new Set(rows.map(b=>b.bank_id))],name=id=>rows.find(b=>b.bank_id===id).name,
-  cell=(id,y,k)=>rows.find(b=>b.bank_id===id&&b.year===y)?.[k]||0,total=(y,k)=>ids.reduce((a,id)=>a+cell(id,y,k),0),tick={callback:v=>chf(v)};
+  cell=(id,y,k)=>rows.find(b=>b.bank_id===id&&b.year===y)?.[k]||0,total=(y,k)=>ids.reduce((a,id)=>a+cell(id,y,k),0),tick=fmtAxis('chf').ticks;
  chart('ba-loans',{type:'bar',data:{labels:yrs,datasets:ids.map((id,i)=>({label:name(id),data:yrs.map(y=>cell(id,y,'term_loans')),backgroundColor:pal()[i%pal().length]+'cc'}))},options:{scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,ticks:tick}}}});
  chart('ba-new',{type:'bar',data:{labels:yrs,datasets:[{label:'Neukredite (CHF)',data:yrs.map(y=>total(y,'new_loans')),backgroundColor:pal()[0]+'bb',yAxisID:'y'},{type:'line',label:'Anzahl Neukredite',data:yrs.map(y=>total(y,'new_loan_count')),borderColor:pal()[3],pointRadius:2,yAxisID:'y2'}]},options:{scales:{x:{grid:{display:false}},y:{ticks:tick},y2:{position:'right',grid:{display:false}}}}});
  chart('ba-defaults',{type:'bar',data:{labels:yrs,datasets:[{label:'Ausgefallene Kredite (CHF)',data:yrs.map(y=>total(y,'loan_write_offs')),backgroundColor:css('--bad')+'bb'}]},options:{scales:{x:{grid:{display:false}},y:{ticks:tick}}}});
