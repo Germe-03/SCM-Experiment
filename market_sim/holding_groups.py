@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from market_sim.kpi import chf
+from market_sim.models import market_key
 
 # A brewery may buy a soft drink or water firm (as a subsidiary); it cannot make them itself.
 CROSS_CATEGORY_BUYS = {"beer": ("softdrinks", "water")}
@@ -439,26 +440,29 @@ class HoldingGroups:
                     buyer_group_subs = (
                         self.active_subs(runner, buyer_group) if buyer_group is not None else []
                     )
-                    relevant_ids = {buyer.id}
-                    relevant_ids.update(buyer_group_subs)
-                    relevant_ids.update(
-                        sub_id for sub_id in active_subs
+                    relevant_ids = {buyer.id, *buyer_group_subs, *active_subs}
+                    # Every market of the buyer's stage that changes hands, one per factory category.
+                    keys = {market_key(buyer)} | {
+                        market_key(runner.network.firm(sub_id))
+                        for sub_id in active_subs
                         if runner.network.firm(sub_id).stage == buyer.stage
-                    )
-                    numerator = sum(
-                        summaries[firm_id].revenue
-                        for firm_id in sorted(relevant_ids)
-                        if firm_id in summaries
-                        and runner.network.firm(firm_id).stage == buyer.stage
-                    )
-                    denominator = sum(
-                        summaries[firm.id].revenue
-                        for firm in runner._firms()
-                        if runner.env.runtimes[firm.id].active
-                        and firm.id in summaries
-                        and firm.stage == buyer.stage
-                    )
-                    combined = numerator / (denominator or 1.0)
+                    }
+                    combined = 0.0
+                    for key in sorted(keys):
+                        numerator = sum(
+                            summaries[firm_id].revenue
+                            for firm_id in sorted(relevant_ids)
+                            if firm_id in summaries
+                            and market_key(runner.network.firm(firm_id)) == key
+                        )
+                        denominator = sum(
+                            summaries[firm.id].revenue
+                            for firm in runner._firms()
+                            if runner.env.runtimes[firm.id].active
+                            and firm.id in summaries
+                            and market_key(firm) == key
+                        )
+                        combined = max(combined, numerator / (denominator or 1.0))
                     if combined > runner.config.state.block_share:
                         details = (
                             f"Holding {group.name}, gemeinsamer Marktanteil {combined:.0%}"

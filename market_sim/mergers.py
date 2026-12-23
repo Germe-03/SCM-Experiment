@@ -6,7 +6,7 @@ import random
 from typing import TYPE_CHECKING
 
 from market_sim.kpi import chf
-from market_sim.models import STAGES
+from market_sim.models import STAGES, market_key
 
 if TYPE_CHECKING:
     from market_sim.runner import RunState, SimulationRunner
@@ -81,9 +81,6 @@ class Mergers:
 
         # Draw every candidate's roll before making any decisions.
         rolls = {firm.id: self.rng.random() for firm in candidates}
-
-        def market_key(firm) -> tuple[str, str]:
-            return firm.stage, firm.category if firm.stage == "factory" else "all"
 
         totals: dict[tuple[str, str], float] = {}
         for firm in runner._firms():

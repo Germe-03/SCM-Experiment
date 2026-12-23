@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from market_sim.holding_groups import category_allows_buy
 from market_sim.kpi import OFFENCE_DE, chf
-from market_sim.models import EXTRA_STAGES, STAGES
+from market_sim.models import EXTRA_STAGES, STAGES, market_key
 
 if TYPE_CHECKING:
     from market_sim.runner import RunState, SimulationRunner
@@ -274,12 +274,11 @@ class StateActor:
         for stage in [*STAGES, *EXTRA_STAGES]:
             active = [f for f in runner.network.firms_in(stage) if env.runtimes[f.id].active and f.id in summaries]
             firms_by_id = {f.id: f for f in active}
-            # Producers compete within their category (beer, wine, spirits), not across all drinks.
-            group = (lambda f: f.category) if stage == "factory" else (lambda f: "all")
-            totals: dict[str, float] = {}
+            totals: dict[tuple[str, str], float] = {}
             for f in active:
-                totals[group(f)] = totals.get(group(f), 0.0) + summaries[f.id].revenue
-            share = {f.id: summaries[f.id].revenue / (totals[group(f)] or 1.0) for f in active}
+                key = market_key(f)
+                totals[key] = totals.get(key, 0.0) + summaries[f.id].revenue
+            share = {f.id: summaries[f.id].revenue / (totals[market_key(f)] or 1.0) for f in active}
             targets = sorted(
                 (f for f in active if f.id not in players
                  and (env.runtimes[f.id].cash < -cfg.distress_fraction * env.runtimes[f.id].credit_limit
@@ -327,7 +326,7 @@ class StateActor:
                     if groups is not None and groups.group_of(buyer.id) is not None:
                         members.update(groups.group_of(buyer.id).subs)
                     combined = sum(share[m] for m in members
-                                   if m in share and group(firms_by_id[m]) == group(target))
+                                   if m in share and market_key(firms_by_id[m]) == market_key(target))
                     if combined > cfg.block_share and stage not in EXTRA_STAGES:
                         self.stats["takeovers_blocked"] += 1
                         state.events.append({"year": year, "day": day, "firm": buyer.id, "event": "takeover_blocked",

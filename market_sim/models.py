@@ -95,6 +95,10 @@ class Firm(NetworkModel):
         return value
 
 
+def market_key(firm: Firm) -> tuple[str, str]:
+    return firm.stage, firm.category if firm.stage == "factory" else "all"
+
+
 class Stage(NetworkModel):
     """A named supply-chain stage and its firms."""
 

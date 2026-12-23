@@ -192,3 +192,27 @@ def test_antitrust_blocks_holding_takeover():
     assert old_group.dissolved_year is None
     assert runner.holding_groups.group_of("wholesaler_01") is old_group
     assert any(event["event"] == "takeover_blocked" for event in state.events)
+
+
+@pytest.mark.parametrize(("rival_revenue", "other_revenue", "blocked"), [
+    (1.0, 1e6, True),  # dominates wine, small among all drinks
+    (1e4, 1.0, False),  # small within wine
+])
+def test_antitrust_compares_factories_within_their_category(rival_revenue, other_revenue, blocked):
+    runner, state = _runner()
+    group = _form_group(runner, state, ["winery_01"])
+    revenues = {firm.id: other_revenue for firm in runner.network.firms_in("factory")}
+    revenues.update({"winery_01": 1000.0, "winery_02": 1000.0, "importer_02": rival_revenue})
+    profit = {firm.id: -1.0 for firm in runner._firms() if firm.id != "winery_02"}
+    _set_three_year_summaries(runner, state, revenues, profit)
+    runner.config.holding_groups.holding_takeovers = True
+    runner.config.state.block_share = 0.4
+    group.cash = 0.0
+    for firm_id in group.subs:
+        runner.env.runtimes[firm_id].cash = -1e9
+    runner.env.runtimes["winery_02"].cash = 1e12
+
+    runner.holding_groups.after_sweep(runner, state, 2)
+
+    assert any(event["event"] == "takeover_blocked" for event in state.events) is blocked
+    assert (group.dissolved_year is None) is blocked

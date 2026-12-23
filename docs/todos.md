@@ -26,7 +26,7 @@ Behoben am 16.12.2026 (gemessen über 50 Jahre mit den Seeds 0 bis 2):
 
 Behoben am 18.12.2026:
 
-- Die Kartellprüfung bei Übernahmen (`state.py`) zählte Anteile aus verschiedenen Branchen zusammen und manche Firmen doppelt, so dass bis zu 146 % «gemeinsamer Marktanteil» herauskamen. Jetzt zählt der Anteil von Käufer, Ziel, Beteiligungen ab 25 % und Holding-Töchtern im Markt des Ziels, jede Firma einmal. In den Läufen kommt kein Wert über 100 % mehr vor. Fusionen (nur gleiche Branche) und die Holding-Prüfung waren nicht betroffen. Die Holding-Prüfung rechnet bei Fabriken aber über alle Getränke statt je Branche; das ist uneinheitlich, aber kein Fehler über 100 %.
+- Die Kartellprüfung bei Übernahmen (`state.py`) zählte Anteile aus verschiedenen Branchen zusammen und manche Firmen doppelt, so dass bis zu 146 % «gemeinsamer Marktanteil» herauskamen. Jetzt zählt der Anteil von Käufer, Ziel, Beteiligungen ab 25 % und Holding-Töchtern im Markt des Ziels, jede Firma einmal. In den Läufen kommt kein Wert über 100 % mehr vor. Fusionen (nur gleiche Branche) und die Holding-Prüfung waren nicht betroffen. Erledigt (23.12.): Auch die Holding-Prüfung vergleicht Fabriken jetzt nur innerhalb ihrer Branche.
 
 Noch offen:
 
