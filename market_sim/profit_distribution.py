@@ -1,7 +1,8 @@
 """Gewinnverwendung nach Schweizer OR (alle Firmen gelten als AG; GmbH folgt via OR 801 denselben Regeln).
 
 Reihenfolge jedes Jahr nach der Gewinnsteuer:
-1. Verlustvortrag verrechnen (ein Jahresverlust erhoeht den Vortrag, keine Dividende).
+1. Verluste verrechnen (OR 674): Ein Jahresverlust zehrt zuerst den Gewinnvortrag auf, der Rest wird
+   Verlustvortrag. Solange ein Verlustvortrag besteht, gibt es keine Dividende.
 2. Gesetzliche Gewinnreserve (OR 672): 5 % des verrechneten Jahresgewinns, bis die Reserve
    50 % des Aktienkapitals erreicht. Aktienkapital = Gruendungs-Cash der Firma (initial_cash),
    weil es kein eigenes Kapitalkonto gibt.
@@ -47,7 +48,10 @@ class ProfitDistribution:
             self.history.append(row)
             return row
         if profit_after_tax <= 0:
-            acc["loss_carryforward"] += -profit_after_tax
+            covered = min(acc["retained"], -profit_after_tax)
+            acc["retained"] -= covered
+            acc["loss_carryforward"] += -profit_after_tax - covered
+            row["loss_offset"] = covered
         else:
             offset = min(acc["loss_carryforward"], profit_after_tax)
             acc["loss_carryforward"] -= offset

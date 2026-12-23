@@ -24,6 +24,18 @@ def test_loss_carryforward_blocks_dividend_and_is_offset():
     assert abs(row["legal_reserve_add"] - 5.0) < 1e-9
 
 
+def test_loss_uses_up_retained_profit_first():
+    d, r = ProfitDistribution(), rt()
+    d.distribute(1, "f", r, 1000.0, 100000.0, 1.0)
+    account = d.accounts["f"]
+    row = d.distribute(2, "f", r, -200.0, 100000.0, 1.0)
+    assert row["loss_offset"] == 200.0 and account["retained"] == 370.0 and account["loss_carryforward"] == 0
+    d.distribute(3, "f", r, -500.0, 100000.0, 1.0)
+    assert account["retained"] == 0 and account["loss_carryforward"] == 130.0
+    # Losses are still open: no dividend.
+    assert d.distribute(4, "f", r, 100.0, 100000.0, 1.0)["dividend"] == 0
+
+
 def test_reserve_capped_at_half_capital():
     d, r = ProfitDistribution(), rt()
     for y in range(5):
