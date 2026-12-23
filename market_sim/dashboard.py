@@ -81,6 +81,7 @@ h2{font-size:20px;margin:0 0 6px}h3{font-size:14px;margin:0 0 8px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:var(--shadow);min-width:0}
 .chart{position:relative;height:270px}.card.wide .chart{height:300px}
 .card p.hint{color:var(--muted);font-size:12px;margin:-4px 0 8px}
+#tab-statements .table-wrap{max-height:none}
 .table-wrap{overflow:auto;max-height:560px;border:1px solid var(--line);border-radius:10px}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
@@ -256,7 +257,7 @@ body:has(dialog[open]){overflow:hidden}
 </section>
 <section role="tabpanel" id="tab-statements">
  <h2>Abschlüsse</h2><p class="lead">Erfolgsrechnung, Bilanz, Geldfluss und Kennzahlen je Firma und Jahr (Abschluss am Jahresende).</p>
- <div class="filters"><label for="fs-firm">Firma: </label><select id="fs-firm"></select> <label for="fs-year">Jahr: </label><select id="fs-year"></select></div>
+ <div class="filters"><label for="fs-firm">Firma: </label><select id="fs-firm"></select> <label for="fs-year">Jahr: </label><button class="btn" id="fs-prev" aria-label="Vorheriges Jahr">‹</button> <select id="fs-year"></select> <button class="btn" id="fs-next" aria-label="Nächstes Jahr">›</button> <a id="fs-back" href="#firms">Zur Firmendetailansicht</a></div>
  <div class="grid">
   <div class="card"><h3>Erfolgsrechnung</h3><div class="table-wrap"><table id="fs-income"></table></div></div>
   <div class="card"><h3>Bilanz</h3><div class="table-wrap"><table id="fs-balance"></table></div></div>
@@ -432,7 +433,9 @@ function viewSnapshot(){return {tab:S.tab,fmFirm:S.fmFirm,cmp:[...S.cmp],flow:S.
 function rememberView(){if(!viewReady||restoringView)return;viewHistory[viewIndex]=viewSnapshot();history.replaceState({dashboardView:viewIndex},'', '#'+S.tab)}
 function backState(){const button=$('#view-back'),parent=$('#structure').open?$('#structure'):$('#flow').open?$('#flow'):document.body;if(button.parentElement!==parent)parent.appendChild(button);button.disabled=viewIndex<=0}
 function navigateView(change){if(restoringView){change();return}rememberView();change();if(!viewReady)return;viewHistory.splice(viewIndex+1);viewHistory.push(viewSnapshot());viewIndex=viewHistory.length-1;history.pushState({dashboardView:viewIndex},'', '#'+S.tab);backState()}
-function showTab(name,focus=false){if(name==='structure'){showTab('firms',focus);renderStructureDialog();return}if(name==='people')name='market';if(name==='transport')name='couriers';if(!tabs.some(b=>b.dataset.tab===name))name='overview';S.tab=name;
+function showTab(name,focus=false){if(name==='structure'){showTab('firms',focus);renderStructureDialog();return}if(name==='people')name='market';if(name==='transport')name='couriers';if(!tabs.some(b=>b.dataset.tab===name))name='overview';
+ if(name==='statements'&&S.tab!==name)S.fsFirm=S.fsYear=null;
+ S.tab=name;
  tabs.forEach(b=>{const on=b.dataset.tab===name;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;if(on)document.title=b.textContent+' · Getränkemarkt Schweiz';if(on&&focus)b.focus()});
  $$('section[role=tabpanel]').forEach(p=>p.classList.toggle('active',p.id==='tab-'+name));render()}
 function openTab(name,focus=false){navigateView(()=>{hideStructure();S.flow=null;if($('#flow').open)$('#flow').close();showTab(name,focus);window.scrollTo({top:0,behavior:'instant'})})}
@@ -671,7 +674,7 @@ function renderFirmDetail(){const root=$('#fm-detail');destroy();if(S.tab!=='fir
  if(id?.startsWith('courier:')){renderCourierDetail(id.slice(8));return}
  if(!id||!firm(id)){root.innerHTML=empty('Wähle oben eine Firma, um ihre Entwicklung zu sehen.');return}
  const f=firm(id),y=f.yearly.filter(r=>inRange(r.year)),l=y.at(-1)||{};const inCmp=(S.cmp||[]).includes(id);
- root.innerHTML=`<div class="card"><div class="detail-head"><button class="btn" data-close-actor aria-label="Detailansicht schliessen">✕</button><h2>${esc(f.name)}</h2><span class="badge">${stageLabel(f)}</span><span class="badge">${esc(catLabel(f))}${f.importer?' · Import':''}</span><span class="badge">${esc(REGION[f.region]||f.region||'')}</span>${status(f)}<button class="btn ${inCmp?'':'primary'}" id="fd-cmp" style="margin-left:auto">${inCmp?'Aus Vergleich entfernen':'Zum Vergleich hinzufügen'}</button></div>
+ root.innerHTML=`<div class="card"><div class="detail-head"><button class="btn" data-close-actor aria-label="Detailansicht schliessen">✕</button><h2>${esc(f.name)}</h2><span class="badge">${stageLabel(f)}</span><span class="badge">${esc(catLabel(f))}${f.importer?' · Import':''}</span><span class="badge">${esc(REGION[f.region]||f.region||'')}</span>${status(f)}<button class="btn" id="fd-statements">Abschluss öffnen</button><button class="btn ${inCmp?'':'primary'}" id="fd-cmp" style="margin-left:auto">${inCmp?'Aus Vergleich entfernen':'Zum Vergleich hinzufügen'}</button></div>
  <div class="kpis">${kpi('Gewinn im Zeitraum',chf(firmProfit(id)))}${kpi('Cash am Ende',chf(l.cash))}${kpi('Reputation',pct(l.reputation))}${kpi('Qualität',pct(l.average_quality))}${kpi('Auslastung',pct(l.capacity_utilization))}${kpi('Marktanteil',pct(l.market_share))}${kpi('Lieferquote',pct(l.service_level))}</div>
  ${firmBankLine(id)}<div class="grid"><div class="card wide"><h3>Umsatz und Kosten pro Jahr</h3><p class="hint">Fahre über eine Säule für die Kostenarten. Klicke auf ein Jahr, um zu sehen, wohin das Geld floss.</p><div class="chart"><canvas id="fd-cost"></canvas></div></div>
  <div class="card"><h3>Cash (Wochenschnitt)</h3><div class="chart"><canvas id="fd-cash"></canvas></div></div><div class="card"><h3>Lager und Rückstand (Wochenschnitt)</h3><div class="chart"><canvas id="fd-stock"></canvas></div></div>
@@ -685,6 +688,8 @@ function renderFirmDetail(){const root=$('#fm-detail');destroy();if(S.tab!=='fir
  <div class="card wide"><h3>Entscheidungen</h3><p class="hint">Pro Jahr nur, was sich geändert hat, dazu Straftaten, Investitionen und Projekte.</p><div class="chips" id="fd-dec-filter" style="margin-bottom:10px"></div><ul class="list" id="fd-decisions" style="max-height:420px;overflow:auto"></ul></div></div></div>`;
  wireBankLinks(root);
  $$('#fm-detail [data-close-actor]').forEach(b=>b.onclick=closeActor);
+ $('#fd-statements').disabled=!D.financials?.[id]?.length;
+ $('#fd-statements').onclick=()=>openTab('statements');
  $('#fd-cmp').disabled=!inCmp&&(S.cmp||[]).length>=6;
  root.insertAdjacentHTML('beforeend',ledgerHtml(id));
  $('#fd-cmp').onclick=()=>navigateView(()=>{const c=new Set(S.cmp||[]);c.has(id)?c.delete(id):(c.size<6&&c.add(id));S.cmp=[...c];store.set('cmp',S.cmp);renderFirmDetail()});

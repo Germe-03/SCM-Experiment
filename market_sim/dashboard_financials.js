@@ -8,30 +8,41 @@ function fsRow(label,value,bold=false,extraStyle=''){
 function fsSection(label){return '<tr><td colspan="2" style="font-weight:700">'+esc(label)+'</td></tr>'}
 function fsHintRow(){return '<tr><td>Keine Abschlüsse vorhanden</td></tr>'}
 function renderStatements(){
- const state=typeof S==='object'&&S?S:null,financials=D.financials||{},firmSelect=$('#fs-firm'),yearSelect=$('#fs-year');
- const firms=Object.keys(financials).filter(id=>Array.isArray(financials[id])&&financials[id].length).map(id=>({id:id,label:String(fname(id)||id)})).sort((a,b)=>a.label.localeCompare(b.label)||a.id.localeCompare(b.id));
- const previousFirm=state&&state.fsFirm!=null?String(state.fsFirm):'';
- let firmId=firms.some(x=>x.id===previousFirm)?previousFirm:(firms.length?firms[0].id:'');
- firmSelect.innerHTML=firms.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.label)+'</option>').join('');
+ const financials=D.financials||{},firmSelect=$('#fs-firm'),yearSelect=$('#fs-year');
+ const firms=Object.keys(financials).filter(id=>financials[id]?.length).sort((a,b)=>fname(a).localeCompare(fname(b)));
+ const groups=new Map();
+ let leader='',best=-Infinity,latest='',lastYear=-Infinity;
+ for(const id of firms){
+  const f=firm(id),group=fmGroup(f),closed=f?.exit_year!=null&&f.exit_year<=range.to;
+  if(!groups.has(group))groups.set(group,[]);
+  groups.get(group).push('<option value="'+esc(id)+'">'+esc(fname(id)+(closed?' (bis Jahr '+f.exit_year+')':''))+'</option>');
+  for(const r of financials[id]){
+   if(!inRange(r.year))continue;
+   if(r.year>lastYear){latest=id;lastYear=r.year}
+   if(!closed&&r.year===range.to&&fsNumber(r.income_statement?.revenue)>best){
+    leader=id;best=fsNumber(r.income_statement?.revenue)
+   }
+  }
+ }
+ const firmId=[S.fsFirm,S.fmFirm,leader,latest].find(id=>firms.includes(id))||firms[0]||'';
+ firmSelect.innerHTML=[...groups].map(([group,options])=>'<optgroup label="'+esc(fmGroupLabel(group)||'Weitere')+'">'+options.join('')+'</optgroup>').join('');
  firmSelect.value=firmId;
- if(state)state.fsFirm=firmId;
- firmSelect.onchange=()=>{
-  if(typeof S==='object'&&S)S.fsFirm=firmSelect.value;
-  renderStatements()
- };
- const reports=firmId?(financials[firmId]||[]).slice().sort((a,b)=>Number(a.year)-Number(b.year)):[];
- let years=reports.filter(r=>Number(r.year)>=Number(range.from)&&Number(r.year)<=Number(range.to));
- if(!years.length)years=reports.slice();
- const previousYear=state&&state.fsYear!=null?String(state.fsYear):'';
- let selectedYear=years.some(r=>String(r.year)===previousYear)?previousYear:(years.length?String(years[years.length-1].year):'');
+ firmSelect.onchange=()=>{S.fsFirm=firmSelect.value;renderStatements()};
+ const back=$('#fs-back');
+ back.hidden=!firmId;
+ back.onclick=e=>{e.preventDefault();showActor(firmId)};
+ const years=(financials[firmId]||[]).filter(r=>inRange(r.year)).sort((a,b)=>a.year-b.year);
+ const report=years.find(r=>String(r.year)===S.fsYear)||years.at(-1);
  yearSelect.innerHTML=years.map(r=>'<option value="'+esc(r.year)+'">'+esc(r.year)+'</option>').join('');
- yearSelect.value=selectedYear;
- if(state)state.fsYear=selectedYear;
- yearSelect.onchange=()=>{
-  if(typeof S==='object'&&S)S.fsYear=yearSelect.value;
-  renderStatements()
- };
- const report=years.find(r=>String(r.year)===selectedYear);
+ yearSelect.value=String(report?.year??'');
+ yearSelect.disabled=!report;
+ yearSelect.onchange=()=>{S.fsYear=yearSelect.value;renderStatements()};
+ const index=years.indexOf(report);
+ for(const [selector,step] of [['#fs-prev',-1],['#fs-next',1]]){
+  const button=$(selector),target=years[index+step];
+  button.disabled=!target;
+  button.onclick=()=>{if(target){S.fsYear=String(target.year);renderStatements()}}
+ }
  if(!report){
   $('#fs-income').innerHTML=fsHintRow();
   $('#fs-balance').innerHTML=fsHintRow();
