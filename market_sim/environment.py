@@ -543,6 +543,8 @@ class MarketEnvironment:
                                 else:
                                     high = mid - 1
                             quantity = low
+                            if contract_units > quantity:
+                                self.contracts.waive(supplier_id, downstream_id, contract_units - quantity, self.period)
                             cancelled = requested[downstream_id] - quantity
                             self.runtimes[downstream_id].on_order = max(
                                 0, self.runtimes[downstream_id].on_order - cancelled)

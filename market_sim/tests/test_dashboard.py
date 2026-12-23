@@ -241,3 +241,13 @@ def test_glossary_matching():
     check = Path(__file__).with_name("dashboard_glossary_check.cjs")
     source = Path(__file__).parents[1] / "dashboard_glossary.js"
     subprocess.run(["node", str(check), str(source)], check=True, capture_output=True, text=True)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node is optional for Python-only installations")
+def test_dashboard_supply_contracts(tmp_path):
+    directory = Path(__file__).parent
+    subprocess.run(["node", str(directory / "dashboard_contracts_check.cjs"), str(directory.parent / "dashboard.py")],
+                   check=True, capture_output=True, text=True)
+    html = write_dashboard_html({"meta": {}}, tmp_path / "d.html").read_text(encoding="utf-8")
+    assert "function renderContracts" in html and "__CONTRACTS__" not in html
+    assert 'id="ct-section"' in html and 'id="ct-table"' in html

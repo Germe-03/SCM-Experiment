@@ -100,6 +100,7 @@ class RunResult:
     commodities: list[dict] = field(default_factory=list)
     # Spielmodus: Jahresabschluesse {jahr: {firma: bericht}} (siehe market_sim/financials.py).
     annual_financials: dict = field(default_factory=dict)
+    contracts: dict = field(default_factory=dict)
 
 
 def _group_vehicle_events(events, start):
@@ -254,6 +255,8 @@ class SimulationRunner:
         from market_sim.contracts import ContractBook
         self.contracts = ContractBook(self)
         self.env.contracts = self.contracts
+        from market_sim.ai_contracts import AIContracts
+        self.ai_contracts = AIContracts(self) if config.contracts.enabled and config.contracts.ai.enabled else None
 
     def _in_maturation(self, firm_id: str, year: int) -> bool:
         """True for a wine entrant still within its grace period and without a first sale."""
@@ -345,6 +348,8 @@ class SimulationRunner:
             laws=assess_laws(self.laws.enacted, [k.model_dump() for k in state.system_kpis], self.config.laws)
             if self.laws is not None else [],
             leasing=self.leasing.export() if self.leasing is not None else {},
+            contracts=(self.ai_contracts.export()
+                       if getattr(self, "ai_contracts", None) is not None and self.ai_contracts.yearly else {}),
             profit_distribution=self.profit_distribution.export() if self.profit_distribution is not None else {},
             offence_ledger=list(self.state_actor.offence_ledger) if self.state_actor is not None else [],
             annual_financials={y: dict(r) for y, r in self.annual_reports.items()},
@@ -633,6 +638,8 @@ class SimulationRunner:
         for day in range(self.config.simulation.days_per_year):
             if self.day_hook is not None:
                 self.day_hook(self, state, year + 1, day)
+            if getattr(self, "ai_contracts", None) is not None:
+                self.ai_contracts.daily(state)
             if self.config.contracts.enabled and (self.contracts.contracts or self.player_choices):
                 self.contracts.daily()
             decisions = {}
@@ -825,6 +832,8 @@ class SimulationRunner:
                 "policy_rate": central_bank.policy_rate, "output_gap": central_bank.output_gap,
             })
         system_kpis[-1] = system_kpis[-1].model_copy(update={"inflation": self.long_run.inflation})
+        if getattr(self, "ai_contracts", None) is not None:
+            system_kpis[-1] = system_kpis[-1].model_copy(update=self.ai_contracts.year_end(state))
         geo = self.env.geography
         if geo is not None:
             geo.year_end(self, state)

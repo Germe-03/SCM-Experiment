@@ -218,6 +218,7 @@ def build_dashboard_data(
         "firm_locations": result.firm_locations,
         "personas": result.personas,
         "leasing": dict(getattr(result, "leasing", {}) or {}),
+        "contracts": dict(getattr(result, "contracts", {}) or {}),
         "profit_distribution": dict(getattr(result, "profit_distribution", {}) or {}),
         "financials": _financials(result),
 

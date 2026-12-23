@@ -1054,6 +1054,36 @@ class ResearchConfig(ConfigModel):
     entry_inheritance_factor: float = Field(default=1.0, ge=0, le=1)
 
 
+class AIContractsConfig(ConfigModel):
+    """Supply contracts between AI firms in runs without a player (market_sim/ai_contracts.py)."""
+
+    enabled: bool = False
+    # Chance per quarter that a buyer looks for a contract: base + caution x weight + share not delivered.
+    base_probability: float = Field(default=0.10, ge=0, le=1)
+    caution_weight: float = Field(default=0.30, ge=0)
+    max_probability: float = Field(default=0.90, ge=0, le=1)
+    # Quantity limits as shares of the buyer's need, of the usual deliveries of the pair and of the
+    # supplier's capacity. They keep room for new firms.
+    buyer_share: float = Field(default=0.4, gt=0, le=1)
+    max_buyer_share: float = Field(default=0.6, gt=0, le=1)
+    max_pair_share: float = Field(default=0.8, gt=0, le=1)
+    max_supplier_share: float = Field(default=0.5, gt=0, le=1)
+    max_contracts_per_buyer: int = Field(default=3, ge=1)
+    # The buyer orders at least this part of the agreed quantity each day.
+    flex_min: float = Field(default=0.5, ge=0, le=1)
+    # Discount at full use of the supplier's capacity (negative = surcharge) and with free capacity.
+    discount: tuple[float, float] = (-0.02, 0.04)
+    full_utilization: float = Field(default=0.95, gt=0, le=1)
+    reliability_weight: float = Field(default=0.5, ge=0)
+    two_year_probability: float = Field(default=0.25, ge=0, le=1)
+    # Penalty for deliveries below (1 - tolerance) of the ordered quantity.
+    tolerance: float = Field(default=0.10, ge=0, lt=1)
+    penalty_rate: float = Field(default=0.10, ge=0, le=1)
+    cancel_below: float = Field(default=0.6, ge=0, le=1)
+    renew_above: float = Field(default=0.85, ge=0, le=1)
+    renew_probability: float = Field(default=0.8, ge=0, le=1)
+
+
 class ContractsConfig(ConfigModel):
     """Spielmodus Feedback 6 (B): Lieferverträge zwischen Spieler- und KI-Firmen."""
 
@@ -1068,6 +1098,7 @@ class ContractsConfig(ConfigModel):
     offer_capacity_share: float = Field(default=0.1, gt=0)
     offer_discount: float = Field(default=0.03, ge=0)
     offer_days: int = Field(default=90, gt=0)
+    ai: AIContractsConfig = Field(default_factory=AIContractsConfig)
 
 
 class MarketingConfig(ConfigModel):

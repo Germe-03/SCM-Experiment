@@ -6,6 +6,7 @@ einem eigenen ``random.Random`` und nie aus bestehenden Strömen.
 """
 from __future__ import annotations
 
+import math
 import random
 from collections import deque
 
@@ -71,6 +72,10 @@ class ContractBook:
                 contract["status"] = STATUS_ENDED
                 contract["end_reason"] = "Laufzeit abgelaufen"
         self._active = [c for c in self.contracts if c["status"] == STATUS_ACTIVE]
+
+    def refresh(self) -> None:
+        """Update the status of all contracts and the list of the active ones."""
+        self._refresh()
 
     def _in_window(self, contract: dict, now: int) -> bool:
         return contract["start_day"] <= now < contract["start_day"] + contract["days"]
@@ -301,6 +306,9 @@ class ContractBook:
             if supplier is None or not supplier.active:
                 continue
             units = int(round(contract["units_per_day"]))
+            if "flex_min" in contract:
+                # AI contracts: at least the agreed minimum, up to the full amount as needed.
+                units = min(units, max(math.ceil(contract["flex_min"] * units), quantity - sum(result.values())))
             if units <= 0:
                 continue
             result[contract["supplier"]] = result.get(contract["supplier"], 0) + units
@@ -314,7 +322,11 @@ class ContractBook:
             if contract["supplier"] != supplier_id or not self._in_window(contract, now):
                 continue
             if requested.get(contract["buyer"], 0) > 0:
-                result[contract["buyer"]] = result.get(contract["buyer"], 0) + int(round(contract["units_per_day"]))
+                units = int(round(contract["units_per_day"]))
+                if "flex_min" in contract:
+                    # Only what was ordered under the contract and is still open.
+                    units = min(units, max(0, round(contract["ordered"] - contract["delivered"])))
+                result[contract["buyer"]] = result.get(contract["buyer"], 0) + units
         return {buyer: min(units, requested[buyer]) for buyer, units in result.items() if units > 0}
 
     def price_for(self, supplier_id: str, buyer_id: str, units: int, contract_units: int,
@@ -337,6 +349,12 @@ class ContractBook:
             part = min(left, contract["units_per_day"])
             contract["delivered"] += part
             left -= part
+
+    def waive(self, supplier_id: str, buyer_id: str, units: int, now: int) -> None:
+        """Units the buyer could not pay for do not count as missing deliveries (AI contracts)."""
+        for contract in self._pair_contracts(supplier_id, buyer_id, now):
+            if "flex_min" in contract:
+                contract["ordered"] = max(contract["delivered"], contract["ordered"] - units)
 
     # --- KI-Entscheide (täglich/vierteljährlich vom Runner aufgerufen) -----------------------
     def daily(self) -> None:

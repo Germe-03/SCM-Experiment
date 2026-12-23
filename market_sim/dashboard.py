@@ -40,6 +40,7 @@ def write_dashboard_html(data: dict, path: str | Path) -> Path:
             .replace("__EXPORT__", Path(__file__).with_name("dashboard_export.js").read_text(encoding="utf-8"))
             .replace("__INSIGHTS__", Path(__file__).with_name("dashboard_insights.js").read_text(encoding="utf-8"))
             .replace("__SEARCH__", Path(__file__).with_name("dashboard_search.js").read_text(encoding="utf-8"))
+            .replace("__CONTRACTS__", Path(__file__).with_name("dashboard_contracts.js").read_text(encoding="utf-8"))
             .replace("__HOLDINGS__", Path(__file__).with_name("dashboard_holdings.js").read_text(encoding="utf-8"))
             .replace("__TRUCKS__", trucks).replace("__FINANCIALS__", financials)
             .replace("__CARRIERS__", Path(__file__).with_name("dashboard_carriers.js").read_text(encoding="utf-8"))
@@ -129,7 +130,7 @@ td.num,th.num{text-align:right}tbody tr.click{cursor:pointer}tbody tr.click:hove
 .list{margin:0;padding:0;list-style:none}.list li{padding:8px 0;border-bottom:1px solid var(--line);display:flex;gap:10px}.list li:last-child{border:0}
 .list .yr{color:var(--muted);min-width:56px;font-variant-numeric:tabular-nums}
 .detail-head{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-bottom:12px}.detail-head h2{margin:0}
-.more{display:block;margin:10px auto 0}
+.more{display:block;margin:10px auto 0}.more[hidden]{display:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
 @media(max-width:900px){.split{grid-template-columns:minmax(0,1fr)}.grid>*{flex-basis:100%}.split>*{min-width:0}main{padding:12px}.bar{padding:10px 12px}}@media(max-width:600px){.tool-text{display:none}.bar{gap:6px;padding:8px}.tools{gap:6px;margin-left:0;flex-wrap:nowrap}.tools label{gap:4px}.tools select,.tools .btn{padding:4px 3px;white-space:nowrap}}
 #cp-relative-label:not([hidden]){display:inline-block;margin:8px 0 12px}.compare-layout{display:grid;grid-template-columns:280px minmax(0,1fr);gap:20px}.compare-layout>div{min-width:0}.compare-layout .table-wrap{max-height:none;margin-bottom:80px}.compare-layout aside{max-height:760px;overflow:auto}.compare-layout label.firm-choice{display:block;padding:7px 0}.compare-layout input[type=search]{width:100%;margin:8px 0}.best{font-weight:700;background:var(--soft)}.structure svg{min-width:900px;width:100%}.structure svg text{fill:var(--ink)}.structure [data-firm]{cursor:pointer}.structure [data-firm]:focus rect{stroke:var(--ink);stroke-width:3}@media(max-width:900px){.compare-layout{grid-template-columns:1fr}}
@@ -265,6 +266,16 @@ body:has(dialog[open]){overflow:hidden}
   <div class="card wide" id="cm-card"><h3>Rohstoffpreise</h3><p class="hint">Jährlicher Marktpreis in Prozent des Grundpreises. <span id="cm-bands"></span> Hohe Nachfrage erhöht die Preise leicht. In Klammern stehen die Produkte, die den Rohstoff benötigen.</p><p class="hint" id="cm-empty"></p><div class="chart"><canvas id="cm-chart"></canvas></div></div>
   <div class="card wide" id="el-card"><h3>Strompreis</h3><p class="hint">Strompreisindex (Jahresmittel, 100 = Grundpreis, Monatsschwankung) und Stromkosten aller Firmen pro Jahr.</p><p class="hint" id="el-empty"></p><div class="chart"><canvas id="el-chart"></canvas></div></div>
  </div>
+<section id="ct-section" hidden aria-labelledby="ct-title" style="margin-top:24px">
+ <h2 id="ct-title">Lieferverträge</h2><p class="lead">Ein Liefervertrag legt Preis und Menge im Voraus fest: Der Kunde wird zuerst beliefert, und der Lieferant zahlt eine Vertragsstrafe, wenn er zu wenig liefert.</p>
+ <div class="kpis" id="ct-kpis"></div>
+ <div class="grid">
+  <div class="card"><h3>Vertragsanteil pro Lieferantenstufe</h3><p class="hint">Anteil der gelieferten Flaschen, die unter Vertrag liefen.</p><div class="chart"><canvas id="ct-share"></canvas></div></div>
+  <div class="card"><h3>Abschlüsse und Enden pro Jahr</h3><div class="chart"><canvas id="ct-flow"></canvas></div></div>
+  <div class="card wide"><h3>Verträge im Zeitraum</h3><div class="filters"><input type="search" id="ct-search" style="width:min(320px,100%)" placeholder="Lieferant oder Kunde suchen …" aria-label="Verträge suchen"></div><div class="table-wrap"><table id="ct-table"></table></div><button class="btn more" id="ct-more" hidden></button></div>
+ </div>
+</section>
+<style id="ct-limit"></style>
 </section>
 <section role="tabpanel" id="tab-finance">
  <h2>Finanzen</h2><p class="lead">Schulden, Zinsen, Ein- und Austritte. Banken und Leitzins stehen im Reiter Banken.</p>
@@ -534,6 +545,7 @@ const CHART_UNITS={'ov-profit':{y:'CHF',y2:'Service-Level (%)'},'ov-firms':{y:'A
 'fi-labor':{y:'Anzahl Stellen / Arbeitskräfte|',y2:'Lohnindex|'},'fi-negative':{y:'CHF'},'fi-debt':{y:'CHF'},'fi-interest':{y:'CHF'},'fi-churn':{y:'Anzahl Firmen / Wechsel|'},'fi-hhi':{y:'HHI-Index|'},
 'fi-rnd':{y:'CHF'},'rd-spend':{y:'CHF'},'rd-count':{y:'Anzahl Projekte'},'st-off':{y:'Anzahl Straftaten'},'st-money':{y:'CHF'},'st-fear':{y:'Anzahl Vergiftungen',y2:'Nachfrageminus (%)'},'st-tko':{y:'Anzahl Fälle'},
 'ba-loans':{y:'CHF'},'ba-new':{y:'CHF',y2:'Anzahl Neukredite'},'ba-defaults':{y:'CHF'},'ba-interest':{y:'CHF'},'ba-deposit':{y:'CHF'},'fi-pd':{y:'CHF',y2:'Gewinnvortrag (CHF)'},'ba-leasing':{y:'CHF',y2:'Anzahl Leasingverträge'},
+'ct-share':{y:'Anteil (%)'},'ct-flow':{y:'Anzahl Verträge'},
 'cm-chart':{y:'~Rohstoffpreisindex (%)'},'el-chart':{y:'~Strompreisindex (%)',y2:'CHF'},'tr-shares':{y:'~Anteil am Transport (%)'},'tr-delay':{y:'Verzögerung (Tage)'},
 'tr-fleet':{y:'Anzahl Lastwagen'},'tr-dealer-rev':{y:'CHF'},'tr-dealer-jobs':{y:'Anzahl Aufträge / Verträge'},'tr-carrier-fleet':{y:'Anzahl Lastwagen'},'tr-carrier-cost':{y:'CHF'},'tr-flow':{y:'Anzahl Lastwagen'},'tr-price':{y:'CHF'}};
 // Decimals needed so that neighbouring ticks (spaced by step) never print the same text.
@@ -746,6 +758,7 @@ function renderFirmDetail(){const root=$('#fm-detail');destroy();if(S.tab!=='fir
  <div class="card"><h3>Cash (Wochenschnitt)</h3><div class="chart"><canvas id="fd-cash"></canvas></div></div><div class="card"><h3>Lager und Rückstand (Wochenschnitt)</h3><div class="chart"><canvas id="fd-stock"></canvas></div></div>
  <div class="card"><h3>Reputation und Qualität</h3><div class="chart"><canvas id="fd-rep"></canvas></div></div><div class="card"><h3>Ereignisse dieser Firma</h3><ul class="list" id="fd-events" style="max-height:270px;overflow:auto"></ul></div>
  <div class="card wide" id="fd-pd" hidden></div>
+ <div class="card wide" id="fd-contracts" hidden></div>
  <div class="card wide" id="fd-story" hidden></div>
  ${D.stocks?.prices?.[id]?'<div class="card wide"><h3>Börsenkurs</h3>'+etfMembership(id)+'<div id="fd-index-switch">'+stockIndexSwitch('fd',true)+'</div>'+stockWinControl()+'<p class="hint" id="fd-stock-empty"></p><div class="chart"><canvas id="fd-price"></canvas></div></div>':''}
  ${firmRndHtml(id)}
@@ -767,7 +780,7 @@ function renderFirmDetail(){const root=$('#fm-detail');destroy();if(S.tab!=='fir
  chart('fd-stock',{type:'line',data:{labels:wl,datasets:[{label:'Lager',data:w.inventory.slice(from,to),borderColor:pal()[0],pointRadius:0,borderWidth:1.5},{label:'Rückstand',data:w.backlog.slice(from,to),borderColor:pal()[1],pointRadius:0,borderWidth:1.5}]},options:{scales:{x:{ticks:{maxTicksLimit:10,callback:function(v){return'Jahr '+Math.floor(this.getLabelForValue(v))}}}}}});
  chart('fd-rep',{type:'line',data:{labels:lbl,datasets:[{label:'Reputation',data:y.map(r=>r.reputation),borderColor:pal()[4],pointRadius:0,borderWidth:2},{label:'Qualität',data:y.map(r=>r.average_quality),borderColor:pal()[5],pointRadius:0,borderWidth:2}]},options:{scales:{y:fmtAxis('pct')}}});
  const fe=f.events.filter(e=>inRange(e.year)&&e.event!=='inflation').slice().reverse();
- $('#fd-events').innerHTML=fe.length?fe.map(e=>`<li><span class="yr">Jahr ${e.year}</span><span><b>${esc(EVENT[e.event]||e.event)}</b> <span class="badge">${esc(pretty(e.details))}</span>${eventExtra(e)}</span></li>`).join(''):'<li>Keine Ereignisse im Zeitraum.</li>';renderFirmProfitUse(id);
+ $('#fd-events').innerHTML=fe.length?fe.map(e=>`<li><span class="yr">Jahr ${e.year}</span><span><b>${esc(EVENT[e.event]||e.event)}</b> <span class="badge">${esc(pretty(e.details))}</span>${eventExtra(e)}</span></li>`).join(''):'<li>Keine Ereignisse im Zeitraum.</li>';renderFirmProfitUse(id);renderFirmContracts(id);
  if(D.stocks?.prices?.[id]){wireStockIndexSwitch($('#fd-index-switch'),'fd',renderFirmDetail);renderStockChart('fd-price',[id],stockIndexShown('fd',true),'week','fd-stock-empty')}
  renderExit(id);renderDecisions(id);
  const st=((D.texts||{}).stories||{})[id],sb=$('#fd-story');sb.hidden=!st;if(st)sb.innerHTML=`<h3>Geschichte ${st.checked?'<span class="badge ok">vom lokalen Modell, Zahlen geprüft</span>':'<span class="badge">Kurzfassung aus den Fakten</span>'}</h3><p style="margin:0">${esc(pretty(st.text))}</p>`}
@@ -823,7 +836,7 @@ function renderStructure(){$('#ms-legend').innerHTML=['factory','distributor','w
  $('#ms-timeline').innerHTML=`<svg viewBox="0 0 970 ${top}" aria-label="Firmen nach Stufe und Lebensdauer">${svg}</svg>`;wireFirmLinks($('#ms-timeline'))}
 
 // --- Lieferkette, Finanzen, Staat, F&E ----------------------------------
-function renderChain(){renderCommodities();lines('ch-margin',byStage('margin_'),{fmt:'pct'});lines('ch-util',byStage('utilization_'),{fmt:'pct'});
+function renderChain(){renderContracts();renderCommodities();lines('ch-margin',byStage('margin_'),{fmt:'pct'});lines('ch-util',byStage('utilization_'),{fmt:'pct'});
  lines('ch-lost',[{label:'Verlorene Verkäufe',get:x=>x.total_lost_sales,color:css('--bad')}]);lines('ch-bull',sys().some(x=>x.bullwhip_factory!=null)?byStage('bullwhip_'):[{label:'Bullwhip (alte Berechnung)',get:x=>x.bullwhip_ratio}]);
  lines('ch-transport',[{label:'Transportkosten',get:x=>x.transport_cost,fmt:'chf'},{label:'Treibstoffindex',get:x=>x.fuel_index,axis:'y2'}],{fmt:'chf'});
  lines('ch-service',[{label:'Firmen mit Transportdienst',get:x=>x.firms_using_service},{label:'Schäden (Einheiten)',get:x=>x.damaged_units,axis:'y2'}]);
@@ -1066,7 +1079,7 @@ function renderChronicle(){const c=(D.texts||{}).chronicle||{};const yrs=Object.
 const FLOW_REASON={Zuckersteuer:'Zuckersteuer auf Softdrinks, steckt im Stückpreis',Pfandsystem:'Pfand auf Flaschen und Dosen',Gewinnsteuer:'Gewinnsteuer auf den Jahresgewinn',Alkoholsteuer:'Alkoholsteuer, steckt im Rohstoffpreis',Zoll:'Zoll auf importierte Ware',Schuldenschnitt:'Die Bank erlässt Schulden, damit die letzte Firma der Stufe bleibt',Patentgebühr:'Gebühr für ein Patent (einmalig)',Verrechnungssteuer:'Verrechnungssteuer (35 %) auf die Dividende, geht an den Bund'};
 const FLOW_CF={dividende_an:'Anteil am Gewinn für Beteiligte',dividende_von:'Anteil am Gewinn einer Beteiligung',kapital_von:'neues Eigenkapital',beteiligung:'Kauf eines Anteils',beteiligung_verkauft:'Verkauf eines Anteils',uebernahme:'Kaufpreis samt übernommenen Schulden',uebernommen:'Kasse geht an den Käufer'};
 const flowName=k=>{const [g,r]=k.split(':');if(k==='rohstoffe')return'Rohstoffe & Produktion';if(r===undefined)return D.firms[k]?fname(k):k;if(g==='staat')return r.startsWith('Busse')?'Busse: '+(OFFENCE[r.slice(6)]||r.slice(6)):r;
- return({uebernahme:'Übernahme von ',uebernommen:'Kasse an ',dividende_an:'Dividende an ',dividende_von:'Dividende von ',beteiligung:'Beteiligung an ',beteiligung_verkauft:'Beteiligung verkauft: ',kapital_von:'Kapital von ',bank:''}[g]??'')+(D.firms[r]?fname(r):r)};
+ return({uebernahme:'Übernahme von ',uebernommen:'Kasse an ',dividende_an:'Dividende an ',dividende_von:'Dividende von ',beteiligung:'Beteiligung an ',beteiligung_verkauft:'Beteiligung verkauft: ',kapital_von:'Kapital von ',vertragsstrafe:'Vertragsstrafe: ',bank:''}[g]??'')+(D.firms[r]?fname(r):r)};
 // Partners around the firm: position in the picture, colour and the arrow labels.
 const FLOW_NODES=[
  {k:'kunden',label:'Kunden',x:120,y:300,c:3,lin:'Umsatz'},
@@ -1089,9 +1102,9 @@ function flowGroups(id,year){const r=firm(id).yearly.find(x=>x.year===year)||{},
  put('betrieb','out','Fixkosten',r.fixed_cost,'Miete, Maschinen, Abschreibungen');put('betrieb','out','Handling & Transport',r.handling_cost,'');
  put('betrieb','out','Lager',r.holding_cost,'');put('betrieb','out','Rückstand',r.backlog_cost,'Strafkosten für offene Aufträge');
  const rs=rndSplit((D.rnd||[]).filter(x=>x.firm===id),year,r.rnd_cost||0);put('forschung','out','Forschung',rs.research,'Forschungsprojekte');put('forschung','out','Umsetzung',rs.implementation,'Umsetzung erforschter Stufen');put('bank','out','Zinsen',r.interest_cost,'');
- for(const [k,v] of Object.entries(cf)){const [g,other='']=k.split(':'),grp=g==='staat'?'staat':g==='schadenersatz'?'forschung':['bank','bankpleite'].includes(g)?'bank':Object.hasOwn(FLOW_CF,g)?'beteiligungen':'betrieb';
-  const info=g==='schadenersatz'?'Schadenersatz wegen Patentverletzung':g==='staat'?(FLOW_REASON[other]||(other.startsWith('Busse')?'Straftat wurde entdeckt':'')):g==='bankpleite'?'Verlust bei Bankpleite (nur 30 % gesichert)':g==='bank'?(FLOW_REASON[other]||''):FLOW_CF[g]||'';
-  put(grp,v>0?'in':'out',g==='schadenersatz'?(v>0?'Schadenersatz von ':'Schadenersatz an ')+(D.firms[other]?fname(other):other):flowName(k),Math.abs(v),info,D.firms[other]?other:null)}
+ for(const [k,v] of Object.entries(cf)){const [g,other='']=k.split(':'),grp=g==='staat'?'staat':g==='schadenersatz'?'forschung':g==='vertragsstrafe'?(v>0?'lieferanten':'kunden'):['bank','bankpleite'].includes(g)?'bank':Object.hasOwn(FLOW_CF,g)?'beteiligungen':'betrieb';
+  const info=g==='schadenersatz'?'Schadenersatz wegen Patentverletzung':g==='vertragsstrafe'?'Vertragsstrafe wegen zu wenig gelieferter Ware':g==='staat'?(FLOW_REASON[other]||(other.startsWith('Busse')?'Straftat wurde entdeckt':'')):g==='bankpleite'?'Verlust bei Bankpleite (nur 30 % gesichert)':g==='bank'?(FLOW_REASON[other]||''):FLOW_CF[g]||'';
+  put(grp,v>0?'in':'out',g==='schadenersatz'?(v>0?'Schadenersatz von ':'Schadenersatz an ')+(D.firms[other]?fname(other):other):g==='vertragsstrafe'?(v>0?'Vertragsstrafe von ':'Vertragsstrafe an ')+(D.firms[other]?fname(other):other):flowName(k),Math.abs(v),info,D.firms[other]?other:null)}
  for(const g of Object.values(G)){g.in.sort((a,b)=>b.v-a.v);g.out.sort((a,b)=>b.v-a.v)}
  return G}
 const sumV=a=>a.reduce((s,x)=>s+x.v,0);
@@ -1173,6 +1186,7 @@ __GLOSSARY__
 __TRUCKS__
 __HOLDINGS__
 __FINANCIALS__
+__CONTRACTS__
 </script></body></html>'''
 
 

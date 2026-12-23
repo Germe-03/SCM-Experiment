@@ -280,6 +280,7 @@ def _income(runner, firm_id, year) -> dict:
         0.0,
         period["hiring_cost"]
         + fines_and_fees
+        - sum(value for key, value in flows.items() if key.startswith("vertragsstrafe:"))
         - flows.get("ceo_lohn", 0.0)
         - flows.get("leasing_rate", 0.0),
     )

@@ -57,11 +57,13 @@ Heute speichert ein Spielstand nur die Eingaben und rechnet beim Laden die ganze
 - **Immer der aktuelle Stand:** Speichern legt den Stand von jetzt ab.
 - Offen bei der Umsetzung: Was passiert beim Speichern, wenn alle 3 Plätze belegt sind (überschreiben mit Rückfrage?), und wie die automatische Sicherung dazu passt.
 
-## 4. Verträge zwischen KI-Firmen (Todo 20.12.2026, nicht begonnen)
+## 4. Verträge zwischen KI-Firmen (erledigt 23.12.2026)
 
-Heute gibt es Lieferverträge nur zwischen Spieler und KI-Firma (`market_sim/contracts.py`). KI-Firmen sollen auch untereinander Verträge abschliessen, anpassen, verlängern und kündigen können, entlang der Kette Brauerei → Verteiler → Grosshändler → Detailhändler, auch in Läufen ohne Spieler.
+KI-Firmen schliessen entlang der Kette Hersteller → Verteiler → Grosshändler → Detailhändler Lieferverträge ab, verlängern und kündigen sie (`market_sim/ai_contracts.py`, Schalter `contracts.ai.enabled`). Damit feste Partner neue Firmen nicht aussperren, darf ein Käufer höchstens 60 % seines Bedarfs und ein Lieferant höchstens 50 % seiner Kapazität vertraglich binden. Im Dashboard unter Lieferkette und in den Firmendetails.
 
-Zu klären: wie oft und mit welchen Mengen KI-Firmen Verträge eingehen, damit feste Partner neue Firmen nicht vom Markt aussperren; Anzeige im Dashboard (z.B. Vertragsnetz unter Kette und in den Firmendetails).
+Gemessen (50 Jahre, Seeds 0/1/2): 21 bis 25 % der Menge laufen über Verträge. Im Vergleich mit denselben Läufen ohne Verträge (nur Seeds 0 und 1) ist die Lieferquote 0.5 bis 1.3 Prozentpunkte höher, der Systemgewinn 1 % bzw. 18 % tiefer. Das liegt in der üblichen Streuung zwischen Läufen; ob Verträge den Gewinn wirklich senken, ist nicht geklärt.
+
+Noch offen: Im Spiel gibt es weiterhin nur Verträge zwischen Spieler und KI-Firma. Laufende KI-Verträge werden nicht angepasst, nur verlängert oder gekündigt.
 
 ## 5. Ruhigerer SNB-Leitzins (erledigt 23.12.2026)
 

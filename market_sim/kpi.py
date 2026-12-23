@@ -128,6 +128,9 @@ class SystemKPIs(BaseModel):
     bullwhip_wholesaler: float | None = Field(default=None, ge=0)
     bullwhip_distributor: float | None = Field(default=None, ge=0)
     bullwhip_factory: float | None = Field(default=None, ge=0)
+    # Contracts between AI firms: share of the trade between firms, contracts at year end.
+    contract_share: float = 0.0
+    active_contracts: int = 0
     service_level: float = Field(ge=0, le=1)
     # Experiment indicators (see README, section Experiment).
     margin_retailer: float = 0.0

@@ -90,7 +90,8 @@ bestem und schlechtestem Jahr.
 
 ### Lieferkette
 Marge und Auslastung pro Stufe, verlorene Verkäufe, Bullwhip-Faktor,
-Transportkosten und Flotte.
+Transportkosten und Flotte. Dazu die Lieferverträge zwischen den Firmen mit
+Preis, Menge, Liefertreue und Vertragsstrafen.
 
 ![Lieferkette](docs/bilder/dashboard_chain.png)
 
@@ -171,6 +172,9 @@ Detailhändler oder Gastronomiebetrieb und führt sie Runde für Runde
   Hersteller (Brauereien, Weingüter, Brennereien, Mineralwasser,
   Softdrinks, Importeure). Jede Firma bestellt bei mehreren Lieferanten und
   wählt nach Preis inklusive Transport, Zuverlässigkeit, Qualität und Ruf.
+- **Lieferverträge:** Firmen vereinbaren mit ihren Lieferanten feste Mengen und
+  Preise für ein bis zwei Jahre. Vertragskunden werden zuerst beliefert, bei zu
+  wenig Lieferung fällt eine Vertragsstrafe an.
 - **Nachfrage:** 30 Kundenklassen nach Einkommen, Alter und Trinkverhalten,
   jede mit Höchstpreis. Saison, Trends und eine alternde Bevölkerung
   verändern die Nachfrage.

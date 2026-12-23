@@ -921,3 +921,17 @@ ollama:
   timeout_seconds: 180
   temperature: 0.2
   max_tokens: 400
+
+# Lieferverträge zwischen KI-Firmen entlang der Kette (nur in Läufen ohne Spieler): fester Preis und feste
+# Menge für 1 bis 2 Jahre, Vertragskunden zuerst beliefert, Vertragsstrafe bei zu wenig Lieferung.
+contracts:
+  ai:
+    enabled: true
+    buyer_share: 0.4            # Vertragsmenge als Anteil am Bedarf des Käufers
+    max_buyer_share: 0.6        # höchstens so viel des Bedarfs in allen Verträgen
+    max_supplier_share: 0.5     # höchstens so viel der Kapazität des Lieferanten
+    max_contracts_per_buyer: 3
+    flex_min: 0.5               # Mindestabnahme pro Tag
+    discount: [-0.02, 0.04]     # Aufschlag bei voller, Rabatt bei freier Kapazität
+    penalty_rate: 0.10
+    tolerance: 0.10

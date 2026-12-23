@@ -12,6 +12,7 @@ var GLOSSARY=[
   {key:'archetype',term:'Archetyp',match:['Archetyp','Archetypen'],text:'Grundstrategie einer Firma: Discount, Standard, Premium, Zuverlässig oder Wachstum. Sie bestimmt, wie die Firma Preise, Lager, Qualität und Investitionen wählt.'},
   {key:'overdraft',term:'Kontokorrent',match:['Kontokorrent'],text:'Überzogenes Konto: der Betrag, um den die Kasse im Minus ist. Dafür fallen Zinsen an.'},
   {key:'carry',term:'Gewinnvortrag',match:['Gewinnvortrag'],text:'Gewinn, der nach gesetzlicher Reserve und Dividende in der Firma bleibt und ins nächste Jahr übertragen wird.'},
+  {key:'contract',term:'Liefervertrag',match:['Liefervertrag','Lieferverträge'],text:'Fester Preis und feste Menge für ein bis zwei Jahre. Der Kunde wird zuerst beliefert, bei zu wenig Lieferung zahlt der Lieferant eine Vertragsstrafe.'},
   {key:'losscarry',term:'Verlustvortrag',match:['Verlustvortrag'],text:'Aufgelaufener Verlust, den der Gewinnvortrag nicht decken konnte. Solange er besteht, zahlt die Firma keine Dividende.'},
   {key:'kgv',term:'KGV',match:['KGV','Kurs-Gewinn-Verhältnis'],text:'Kurs geteilt durch Gewinn je Aktie. Die Simulation bewertet Aktien mit einem Vielfachen des Gewinns der letzten zwei Jahre plus Kasse; das Vielfache sinkt bei höherem Leitzins.'},
   {key:'yield',term:'Dividendenrendite',match:['Dividendenrendite'],text:'Jahresdividende je Aktie geteilt durch den Kurs. Dividenden stammen aus dem Bilanzgewinn und werden gekürzt, wenn sonst zu wenig Kasse bliebe.'},

@@ -34,6 +34,8 @@ def test_write_outputs(tmp_path):
         "decisions.csv": len(result.decisions),
         "region_report.csv": len(result.region_reports),
         "carrier_report.csv": len(result.carriers),
+        "contracts.csv": len(result.contracts["list"]),
+        "contract_years.csv": 2,
     }
     json_files = {"exit_analysis.json", "personas.json", "holdings.json", "laws.json"}
     stock_files = {"stock_daily.csv", "stock_weekly.csv"}  # Börse ab Tag 1 (Regel David)
@@ -101,6 +103,7 @@ def test_main_writes_to_requested_directory(tmp_path, capsys):
         "brand_report.csv", "class_report.csv", "offence_ledger.csv",
         "decisions.csv", "region_report.csv", "exit_analysis.json", "personas.json",
         "holdings.json", "laws.json", "bank_reports.csv", "carrier_report.csv",
+        "contracts.csv", "contract_years.csv",
         "stock_daily.csv", "stock_weekly.csv",  # Börse ab Tag 1 (Regel David)
     }
 
