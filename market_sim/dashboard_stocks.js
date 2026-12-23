@@ -63,7 +63,7 @@ function exStats(raw){
  return {first,last,change:first>0?last/first-1:null,high:Math.max(...v),low:Math.min(...v)}}
 function exItems(){
  const A=exAll(),items=[];
- A.stocks.forEach(x=>{const f=D.firms?.[x.id]||{};items.push({...x,type:'s',group:'Aktien',region:f.region||'',category:f.category||'',stage:f.stage||''})});
+ A.stocks.forEach(x=>{const f=D.firms?.[x.id]||{};items.push({...x,type:'s',group:'Aktien',region:f.region||'',category:f.category||'',stage:(typeof fmGroup==='function'?fmGroup(f):f.stage)||''})});
  A.etfs.forEach(x=>items.push({...x,type:'e',group:'ETFs'}));
  const rows=D.commodities||[],names=rows.length?Object.keys(rows[0].prices||{}):[];
  names.filter(n=>n!=='energy').forEach(n=>items.push({key:'c:'+n,id:n,type:'c',group:'Rohstoffe',label:cmLabel(n),yearly:true,unit:'% des Basispreises'}));
@@ -88,7 +88,7 @@ function renderStockExplorer(){
  const fillSel=(id,label,vals,cur,nameOf)=>{const el=card.querySelector(id);el.innerHTML='<option value="">'+label+': alle</option>'+vals.map(v=>'<option value="'+esc(v)+'"'+(v===cur?' selected':'')+'>'+esc(nameOf(v))+'</option>').join('')};
  fillSel('#ex-f-region','Region',uniq('region').sort(),fl.region,v=>(typeof REGION!=='undefined'&&REGION[v])||v);
  fillSel('#ex-f-cat','Kategorie',uniq('category').sort(),fl.category,v=>({beer:'Bier',wine:'Wein',spirits:'Spirituosen',softdrinks:'Softdrinks',water:'Wasser'})[v]||v);
- fillSel('#ex-f-stage','Stufe',uniq('stage').filter(v=>v!=='bank'&&v!=='courier'),fl.stage,v=>(typeof STAGE!=='undefined'&&STAGE[v])||v);
+ fillSel('#ex-f-stage','Stufe',uniq('stage').filter(v=>v!=='bank'&&v!=='courier'),fl.stage,v=>(typeof fmGroupLabel==='function'&&fmGroupLabel(v))||v);
  card.querySelector('#ex-search').value=fl.q;card.querySelector('#ex-sort').value=fl.sort;
  card.querySelector('#ex-res').value=res;card.querySelector('#ex-norm').checked=norm;card.querySelector('#ex-index').checked=withIndex;
  const wPts=stockPoints('week');
