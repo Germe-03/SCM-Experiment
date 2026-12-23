@@ -1,6 +1,11 @@
 // Phase 27: Forschungsbäume, Patente, Schadenersatz (Reiter F&E, Firmendetails, Finanzen, Staat).
 function rndTreeNames(){return {factory:'Hersteller',distributor:'Verteilung',wholesaler:'Grosshandel',retailer:'Detailhandel',restaurant:'Gastronomie'}}
 function rndLabel(tree,name){const stages=D.rnd_trees&&D.rnd_trees[tree]||[],stage=stages.find(x=>x.name===name);return stage?stage.label||stage.name:name}
+function rndCounts(years,rows){
+ const counts=years.map(x=>({...x,researched:0,implemented:0})),byYear=new Map(counts.map(x=>[x.year,x]));
+ rows.forEach(x=>{const y=byYear.get(x.end_year);if(y&&x.success)y[x.step==='implementation'?'implemented':'researched']++});
+ return counts
+}
 function rndStep(row){return row.step==='implementation'?'Umsetzung':'Forschung'}
 function rndRowTree(row){
  if(row.tree)return row.tree;
@@ -50,8 +55,10 @@ function rndEffectText(st){
 }
 function rndTooltipHtml(tree,name){
  const stages=D.rnd_trees&&D.rnd_trees[tree]||[],st=stages.find(x=>x.name===name);if(!st)return '';
+ const patent=rndPatent(tree,name,range.to);
+ const expired=patent&&!patent.active?'<br>Patent '+(patent.holder?'von '+esc(fname(patent.holder))+', ':'')+'abgelaufen Jahr '+esc(patent.end_year):'';
  const req=(st.requires||[]).map(r=>esc(rndLabel(tree,r))).join(', ')||'keine';
- return '<b>'+esc(st.label||st.name)+'</b><br>Wirkung: '+esc(rndEffectText(st))+'<br>Patentierbar: '+(st.patentable?'ja':'nein')+'<br>Forschung: '+chf(st.cost||0)+', '+esc(st.duration_days)+' Tage, Erfolg '+Math.round((st.success_probability||0)*100)+' %<br>Umsetzung: '+chf(st.implementation_cost||0)+', '+esc(st.implementation_days)+' Tage<br>Voraussetzungen: '+req
+ return '<b>'+esc(st.label||st.name)+'</b><br>Wirkung: '+esc(rndEffectText(st))+'<br>Patentierbar: '+(st.patentable?'ja':'nein')+'<br>Forschung: '+chf(st.cost||0)+', '+esc(st.duration_days)+' Tage, Erfolg '+Math.round((st.success_probability||0)*100)+' %<br>Umsetzung: '+chf(st.implementation_cost||0)+', '+esc(st.implementation_days)+' Tage<br>Voraussetzungen: '+req+expired
 }
 function rndTooltipInstall(){
  if(window.__rndTip)return;window.__rndTip=true;
@@ -112,7 +119,10 @@ function rndTreeSvg(tree,firmId=null,catFilter=null){
     let patentLine='Patent: '+esc(fname(patent.holder))+' bis Jahr '+esc(patent.expires_year);
     if((!firmId||patent.holder!==firmId)&&!(patent.prior_users||[]).includes(firmId)){lines.push(patentLine);patentLine=firmId?'gesperrt':'gesperrt für andere'}
     lines.push(patentLine)
-   }else lines.push((patent.holder?(firmId&&patent.holder===firmId?'eigenes Patent':'Patent von '+esc(fname(patent.holder)))+', ':'Patent ')+'abgelaufen Jahr '+esc(patent.end_year))
+   }else{
+    const holder=patent.holder?String(fname(patent.holder)):'';
+    lines.push(!holder?'Patent':firmId===patent.holder?'eigenes Patent':'Patent von '+esc(holder.length>12?holder.slice(0,11)+'…':holder),'abgelaufen Jahr '+esc(patent.end_year))
+   }
   }else if(stage.patentable)lines.push('patentierbar');
   svg+='<g data-stage="'+esc(name)+'" data-tree="'+esc(tree)+'" data-state="'+state+'"'+(expired?' data-patent="expired"':'')+'><rect x="'+pos.x+'" y="'+pos.y+'" width="'+nodeW+'" height="76" rx="9" style="'+style+'"/>'+(expired?'<rect x="'+(pos.x-3)+'" y="'+(pos.y-3)+'" width="'+(nodeW+6)+'" height="82" rx="11" fill="none" stroke="#8b5cf6" stroke-width="2" stroke-dasharray="5 3"/>':'')+'<text x="'+(pos.x+10)+'" y="'+(pos.y+19)+'" fill="var(--ink)" font-size="12">'+esc(label)+'</text>';
   lines.forEach((line,i)=>{svg+='<text x="'+(pos.x+10)+'" y="'+(pos.y+36+i*14)+'" fill="var(--muted)" font-size="11">'+line+'</text>'});

@@ -27,4 +27,13 @@ assert.match(run("rndTooltipHtml('factory','a2')"), /Kosten für Gerste\/Malz �
 assert.match(run("rndTooltipHtml('factory','w1')"), /Reifezeit −25 %[\s\S]*Patentierbar: ja/);
 assert.match(run("rndTooltipHtml('factory','a2')"), /Voraussetzungen: A1/);
 assert.match(run("rndTooltipHtml('factory','m1')"), /Neue Marke \(Softdrinks\)/);
+D.patents.push({tree:'factory',stage:'w1',holder:'Long & Very Very Long Company Name',granted_year:2,end_year:7});
+const svg = run("rndTreeSvg('factory',null)");
+assert.doesNotMatch(svg, /Long Company Name/);
+assert.match(svg, /abgelaufen Jahr 7/);
+assert.match(run("rndTooltipHtml('factory','w1')"), /Patent von Long &amp; Very Very Long Company Name, abgelaufen Jahr 7/);
+const counts = context.rndCounts([{year:1},{year:2}], [
+  {end_year:1,step:'research',success:true}, {end_year:1,step:'research',success:false},
+  {end_year:2,step:'implementation',success:true}]);
+assert.deepEqual(counts.map(x => [x.researched,x.implemented]), [[1,0],[0,1]]);
 console.log('ok');
