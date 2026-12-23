@@ -419,7 +419,7 @@ const pct=v=>v==null||isNaN(v)?'—':noNeg0((pct.f||(pct.f=new Intl.NumberFormat
 const price=v=>Math.abs(v)>=1000?nf(v):Math.abs(v)>=1?nf(v,2,2):nf(v,4);
 // Changes above 1000 % read better as a factor (value is the relative change).
 const growth=(v,fmt=pct)=>v!=null&&v>10?nf(v+1)+'-fach':fmt(v);
-const chf=v=>{if(v==null||isNaN(v))return'—';const a=Math.abs(v);return a>=1e9?mia(v/1e9):a>=1e6?nf(v/1e6,1)+' Mio. CHF':nf(v)+' CHF'};
+const chf=v=>{if(v==null||isNaN(v))return'—';const a=Math.abs(v);return a>=1e9?mia(v/1e9):a>=1e6?nf(v/1e6,1)+' Mio. CHF':nf(v,a<100?2:0)+' CHF'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('bm-'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('bm-'+k,JSON.stringify(v))}catch{}}};
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
