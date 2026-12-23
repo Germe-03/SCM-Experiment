@@ -32,7 +32,7 @@ METRIC_LABELS = {
     "hhi_wholesaler": "HHI Grosshandel",
     "hhi_distributor": "HHI Distributoren",
     "hhi_factory": "HHI Hersteller",
-    "price": "Ø Kundenpreis CHF",
+    "price": "Kundenpreis CHF pro 10'000 Flaschen",
     "inflation": "Teuerung pro Jahr Ø",
 }
 
@@ -321,7 +321,7 @@ def _format_value(key: str, value: float) -> str:
     if key.startswith("hhi_"):
         return f"{value:.3f}"
     if key == "price":
-        return f"{value:.2f}"
+        return f"{value:,.0f}".replace(",", "'")
     if key == "inflation":
         return f"{value * 100:.2f} %"
     if key.startswith("bankruptcies_") or key in ("entries", "lost_sales") or key.startswith("active_"):
@@ -532,7 +532,7 @@ def render_html(result: dict[str, object]) -> str:
         ("profit", "Gewinn pro Jahr"),
         ("service_level", "Lieferquote"),
         ("lost_sales", "Verlorene Verkäufe"),
-        ("price", "Ø Kundenpreis"),
+        ("price", "Kundenpreis (CHF pro 10'000 Flaschen)"),
     )
     charts = []
     for key, title in chart_info:

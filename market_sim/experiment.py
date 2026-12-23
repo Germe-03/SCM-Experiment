@@ -23,7 +23,7 @@ from time import perf_counter
 import yaml
 
 from market_sim.config import load_market_config
-from market_sim.run import build_runner, write_outputs
+from market_sim.run import _money, build_runner, write_outputs
 from market_sim.runner import RunResult
 
 STAGE_NAMES = ("retailer", "wholesaler", "distributor", "factory")
@@ -137,8 +137,13 @@ def print_summary(summary: list[dict[str, object]], seeds: list[int], skip_years
     print(f"\nExperiment: {len(seeds)} Seeds, Werte ab Jahr {skip_years + 1}")
     lookup = {row["metric"]: row for row in summary}
     for metric, label in HEADLINE.items():
+        def text(value: float, metric=metric) -> str:
+            if metric == "total_profit":
+                return _money(value)
+            return f"{value:.1%}".replace("%", " %") if metric == "service_level" else f"{value:.4g}"
         row = lookup[metric]
-        print(f"  {label:<14} {row['mean']:>14,.4g} ± {row['std']:<10,.3g} (min {row['min']:,.4g}, max {row['max']:,.4g})")
+        print(f"  {label:<14} {text(row['mean']):>14} ± {text(row['std']):<14} "
+              f"(tiefster {text(row['min'])}, höchster {text(row['max'])})")
 
 
 def run_experiment(
