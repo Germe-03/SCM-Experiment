@@ -32,6 +32,7 @@ def write_dashboard_html(data: dict, path: str | Path) -> Path:
     html = (_HTML.replace("__DATA__", payload).replace("__CHART_JS__", CHART_JS_URL)
             .replace("__TABLE_FILTERS__", filters).replace("__STOCK_COMPARE__", stocks).replace("__ETFS__", etfs)
             .replace("__RND__", rnd)
+            .replace("__SEARCH__", Path(__file__).with_name("dashboard_search.js").read_text(encoding="utf-8"))
             .replace("__HOLDINGS__", Path(__file__).with_name("dashboard_holdings.js").read_text(encoding="utf-8"))
             .replace("__TRUCKS__", trucks).replace("__FINANCIALS__", financials)
             .replace("__CARRIERS__", Path(__file__).with_name("dashboard_carriers.js").read_text(encoding="utf-8")))
@@ -116,6 +117,8 @@ td.num,th.num{text-align:right}tbody tr.click{cursor:pointer}tbody tr.click:hove
 .compare-layout{display:grid;grid-template-columns:280px minmax(0,1fr);gap:20px}.compare-layout>div{min-width:0}.compare-layout .table-wrap{max-height:none;margin-bottom:80px}.compare-layout aside{max-height:760px;overflow:auto}.compare-layout label.firm-choice{display:block;padding:7px 0}.compare-layout input[type=search]{width:100%;margin:8px 0}.best{font-weight:700;background:var(--soft)}.structure svg{min-width:900px;width:100%}.structure svg text{fill:var(--ink)}.structure [data-firm]{cursor:pointer}.structure [data-firm]:focus rect{stroke:var(--ink);stroke-width:3}@media(max-width:900px){.compare-layout{grid-template-columns:1fr}}
 #structure{width:min(1100px,95vw);max-height:90vh;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:20px}#structure::backdrop{background:#0008}
 body:has(dialog[open]){overflow:hidden}
+#quick-search{width:min(540px,94vw);border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:18px}#quick-search::backdrop{background:#0008}
+#search-query{width:100%;margin:12px 0 6px}#search-results{max-height:50vh;overflow:auto}#search-results [role=option]{cursor:pointer;padding:8px 10px;border-radius:6px;overflow-wrap:anywhere}#search-results [aria-selected=false]:hover{background:var(--soft)}#search-results [aria-selected=true]{background:var(--brand);color:var(--brand-ink)}
 #flow{width:min(1040px,96vw);max-height:94vh;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:inherit;padding:18px 22px;box-shadow:0 8px 30px #0003}
 #flow::backdrop{background:#0006}.flow-head{display:flex;gap:8px;align-items:center}.flow-head h3{margin:0;margin-right:auto}
 #flow text:not([fill]){fill:currentColor}.flow-node[tabindex]{cursor:pointer}.flow-node.off{opacity:.4}.flow-node[tabindex]:hover rect,.flow-node:focus rect{stroke-width:3.5}.flow-node:focus{outline:none}
@@ -130,6 +133,7 @@ body:has(dialog[open]){overflow:hidden}
   <div class="tools">
    <label>Zeitraum <select id="from" aria-label="Erstes Jahr"></select> bis <select id="to" aria-label="Letztes Jahr"></select></label>
    <button class="btn" id="reset-range" title="Ganzen Zeitraum zeigen">Alle Jahre</button>
+   <button class="btn" id="search-open" aria-haspopup="dialog" aria-controls="quick-search" aria-keyshortcuts="/ Control+k" title="Suchen (/ oder Strg+K)">Suchen</button>
    <button class="btn" id="theme" aria-label="Hell oder dunkel umschalten">◐ Darstellung</button>
   </div>
  </div>
@@ -358,6 +362,12 @@ body:has(dialog[open]){overflow:hidden}
  <div id="chat-log" aria-live="polite" style="padding:12px 14px;overflow:auto;overscroll-behavior:contain;flex:1;display:grid;gap:10px"><div class="hint">Frag zum Beispiel: «Warum ging Rigi Markt Konkurs?» oder «Was passierte in Jahr 20?». Die Antworten kommen vom lokalen Modell und stützen sich nur auf die Daten dieses Laufs.</div></div>
  <form id="chat-form" style="display:flex;gap:8px;padding:12px 14px;border-top:1px solid var(--line)"><input id="chat-input" type="text" placeholder="Deine Frage …" aria-label="Deine Frage" style="flex:1;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px" maxlength="500"><button class="btn primary" id="chat-send">Senden</button></form>
 </div>
+<dialog id="quick-search" aria-labelledby="search-title">
+ <div class="flow-head"><h3 id="search-title">Suchen</h3><button class="btn" id="search-close" aria-label="Suche schliessen">✕</button></div>
+ <input id="search-query" type="search" role="combobox" aria-label="Suchbegriff" aria-autocomplete="list" aria-expanded="false" aria-controls="search-results" placeholder="Firma, Marke, Bereich oder Diagramm" autocomplete="off" autofocus>
+ <div id="search-status" class="hint" role="status"></div>
+ <div id="search-results" role="listbox" aria-label="Suchergebnisse"></div>
+</dialog>
 <script id="dashboard-data" type="application/json">__DATA__</script>
 <script>
 const D=JSON.parse(document.getElementById('dashboard-data').textContent);
@@ -1091,6 +1101,7 @@ $('#flow').addEventListener('click',e=>{if(e.target.id==='flow')closeFlow()});
 const VIEWS={chronicle:renderChronicle,map:renderMap,overview:renderOverview,market:()=>{renderMarket();renderPeople();renderStructure()},firms:renderFirms,compare:renderCompare,chain:renderChain,finance:renderFinance,statements:renderStatements,banks:renderBankTab,stocks:renderStocks,state:renderState,rnd:renderRnd,couriers:renderCouriers,events:renderEvents};
 function render(){destroy();VIEWS[S.tab]()}
 showTab(location.hash.slice(1)||'overview');viewHistory.push(viewSnapshot());viewIndex=0;viewReady=true;history.replaceState({dashboardView:0},'', '#'+S.tab);history.scrollRestoration='manual';backState();
+__SEARCH__
 __TABLE_FILTERS__
 __STOCK_COMPARE__
 __ETFS__

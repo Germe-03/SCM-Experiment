@@ -38,3 +38,21 @@ history.back();assert.equal(node('#structure').open,true);assert.equal(node('#st
 history.back();assert.equal(S.tab,'market');assert.equal(node('#structure').open,false);
 location.hash='#structure';listeners.hashchange();assert.equal(S.tab,'firms');assert.equal(node('#structure').open,true);
 console.log('View history, details, modal year, scroll, legacy link and native Alt+Left passed.');
+
+// Search ranking, shortcuts and brand navigation.
+const input=node('#search-query'),list=node('#search-results'),dialog=node('#quick-search');
+Object.assign(input,{focus(){},setAttribute(){},removeAttribute(){}});
+Object.defineProperty(list,'innerHTML',{set(html){this.children=Array.from(html.matchAll(/role="option"/g),(_,i)=>({id:i,setAttribute(){},scrollIntoView(){}}))}});
+node('#search-open').click=function(){this.onclick()};
+const firms=Object.fromEntries(Array.from({length:15},(_,i)=>['f'+i,{name:'Du Léman '+i,entry_year:1}]));
+const search={D:{firms,brands:[{year:1,brand:'b',name:'Léman',owner:'f3'}]},range:{to:2},tabs:[],
+ $:s=>s==='dialog[open]'?dialog.open:node(s),document:{addEventListener(_,fn){listeners.search=fn}},
+ bankActors:()=>({}),courierActors:()=>({}),fmGroup:()=>'',fmGroupLabel:String,esc:String,showActor:id=>S.fmFirm=id};
+vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../dashboard_search.js'),'utf8'),search);
+const key=(key,field=false)=>({key,target:{closest:()=>field},preventDefault(){}});
+listeners.search(key('/',true));assert.equal(dialog.open,false);
+listeners.search(key('/'));assert.equal(dialog.open,true);
+input.value='LEMAN';input.oninput();assert.equal(list.children.length,12);
+input.onkeydown(key('ArrowDown'));input.onkeydown(key('Enter'));assert.equal(S.fmFirm,'f0');
+listeners.search({...key('k'),ctrlKey:true});input.value='leman';input.oninput();
+input.onkeydown(key('Enter'));assert.equal(S.fmFirm,'f3');assert.equal(dialog.open,false);
