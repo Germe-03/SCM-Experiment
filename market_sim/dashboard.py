@@ -89,6 +89,9 @@ th.sort{cursor:pointer}th.sort::after{content:" ↕";opacity:.4}th.asc::after{co
 td.num,th.num{text-align:right}tbody tr.click{cursor:pointer}tbody tr.click:hover{background:var(--soft)}tr.current{background:var(--soft)}
 .chips{display:flex;gap:6px;flex-wrap:wrap}.chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:4px 12px;cursor:pointer;font-size:13px}
 .chip[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
+#ev-themes .chip[aria-pressed=mixed]{border:1px dashed var(--brand);background:var(--soft)}
+#ev-themes .chip[aria-pressed=mixed]::before{content:"− ";font-weight:bold}
+#tab-events summary{cursor:pointer;margin:10px 0}#ev-types .chips{margin:5px 0 12px}
 .chip .x{margin-left:6px;opacity:.7}
 #sx-period{gap:0;display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 #sx-period .chip{border:0;border-radius:0;padding:6px 18px}
@@ -335,7 +338,8 @@ body:has(dialog[open]){overflow:hidden}
 <section role="tabpanel" id="tab-events">
  <h2>Ereignisse</h2><p class="lead">Alles, was passiert ist. Filtere nach Art oder Firma.</p>
  <div class="filters"><input type="search" id="ev-search" placeholder="Firma oder Text suchen …" aria-label="Ereignisse durchsuchen"><button class="btn" id="ev-none">Alle Arten abwählen</button><button class="btn" id="ev-all">Alle Arten</button></div>
- <div class="chips" id="ev-types" role="group" aria-label="Art des Ereignisses" style="margin-bottom:12px"></div>
+ <div class="chips" id="ev-themes" role="group" aria-label="Themen"></div>
+ <details><summary>Einzelne Ereignisarten auswählen</summary><div id="ev-types"></div></details>
  <div class="table-wrap"><table id="ev-table"></table></div>
  <button class="btn more" id="ev-more" hidden>Weitere anzeigen</button>
 </section>
@@ -895,10 +899,32 @@ function renderRnd(){const s=sys(),r=(D.rnd||[]).filter(x=>inRange(x.end_year));
  $('#rd-table').innerHTML='<thead><tr><th>Firma</th><th>Projekt</th><th>Schritt</th><th class="num">Start</th><th class="num">Ende</th><th class="num">Kosten</th><th>Ergebnis</th></tr></thead><tbody>'+(r.length?r.slice().reverse().map(x=>`<tr class="click" data-success="${x.success}" data-new-brand="${x.success&&/^(new brand|neue Marke)/.test(String(x.result))}" data-firm="${esc(x.firm)}"><td>${actorLabel(x.firm)}</td><td>${esc(P[x.project]||x.project)}</td><td>${rndStep(x)}</td><td class="num">${x.start_year}</td><td class="num">${x.end_year}</td><td class="num" data-value="${x.cost}">${chf(x.cost)}</td><td>${x.success?'<span class="badge ok">'+esc(pretty(x.result))+'</span>':'<span class="badge off">kein Ergebnis</span>'}</td></tr>`).join(''):`<tr><td colspan="7">${empty('Im Zeitraum wurde kein Projekt abgeschlossen.')}</td></tr>`)+'</tbody>';wireFirmLinks($('#rd-table'))}
 
 // --- Ereignisse ----------------------------------------------------------
-function renderEvents(){const all=evs();const counts={};all.forEach(e=>counts[e.event]=(counts[e.event]||0)+1);
+Object.assign(EVENT,{truck_returned:'Lastwagen zurückgegeben',holding_request:'Finanzierung bei der Holding beantragt'});
+const EVENT_THEMES={
+ 'Markt & Preise':['price_increase','price_cut','inflation','trend_change'],
+ 'Firmen':['market_entry','bankruptcy','restructuring','strategy_change','supplier_switch','capacity_limit','expand_started','expand_finished','site_started','site_finished'],
+ 'Übernahmen & Holdings':['takeover','takeover_blocked','breakup','spin_off','merger','merger_formed','merger_blocked','holding_formed','holding_acquisition','holding_sweep','holding_cover','holding_no_cover','holding_request','holding_sold','holding_takeover','holding_dissolved','holding_daughter_lost'],
+ 'Finanzen & Banken':['account_opened','bank_payout','bank_entry','bank_failed','bank_switched','policy_rate_changed','policy_rate_emergency','credit_rejected','loan_granted','lease_started','lease_ended','lease_default','lease_transferred'],
+ 'Börse':['exchange_opened','listed','delisted','stock_crash','stake_bought','stake_sold','stake_lost'],
+ 'Transport':['transport_switch','carrier_switch','post_tariff','post_capacity','courier_entry','courier_bankrupt','courier_takeover','courier_takeover_blocked','courier_region_closed','courier_region_opened','truck_serviced','service_contract_free','carrier_truck_bought','truck_bought','truck_sold_used','truck_returned','truck_repaired','truck_scrapped','truck_dealer_entry','truck_dealer_exit'],
+ 'Forschung':['rnd_started','rnd_success','rnd_failure','rnd_implemented','rnd_inherited','patent_granted','patent_expired'],
+ 'Staat & Recht':['law_enacted','offence_detected','bundesbeitrag'],
+ 'Schocks':['heat_summer','harvest_failure','recall','recession','raw_material_shortage','cost_shock','wage_push','poisoning']
+};
+function renderEvents(){const all=evs();const counts=Object.create(null);all.forEach(e=>counts[e.event]=(counts[e.event]||0)+1);
  if(S.evTypes==null)S.evTypes=new Set(Object.keys(counts).filter(k=>k!=='inflation'));
  const types=Object.keys(counts).sort((a,b)=>counts[b]-counts[a]);
- $('#ev-types').innerHTML=types.map(t=>`<button class="chip" data-t="${t}" aria-pressed="${S.evTypes.has(t)}">${esc(EVENT[t]||t)} <span class="badge">${counts[t]}</span></button>`).join('');
+ const groups=new Map([...Object.keys(EVENT_THEMES),'Weitere'].map(name=>[name,[]]));
+ for(const t of types)groups.get(Object.keys(EVENT_THEMES).find(name=>EVENT_THEMES[name].includes(t))||'Weitere').push(t);
+ const themes=[...groups].filter(([,members])=>members.length);
+ $('#ev-themes').innerHTML=themes.map(([name,members],i)=>{
+  const n=members.filter(t=>S.evTypes.has(t)).length,total=members.reduce((sum,t)=>sum+counts[t],0);
+  return `<button class="chip" data-group="${i}" aria-pressed="${n===0?'false':n===members.length?'true':'mixed'}">${esc(name)} <span class="badge">${nf(total)}</span></button>`
+ }).join('');
+ $$('#ev-themes .chip').forEach(c=>c.onclick=()=>{const members=themes[c.dataset.group][1],remove=members.every(t=>S.evTypes.has(t));
+  members.forEach(t=>remove?S.evTypes.delete(t):S.evTypes.add(t));S.evLimit=200;renderEvents()});
+ $('#ev-types').innerHTML=themes.map(([name,members])=>`<strong>${esc(name)}</strong><div class="chips" role="group" aria-label="${esc(name)}">`+
+  members.map(t=>`<button class="chip" data-t="${esc(t)}" aria-pressed="${S.evTypes.has(t)}">${esc(EVENT[t]||t)} <span class="badge">${counts[t]}</span></button>`).join('')+'</div>').join('');
  $$('#ev-types .chip').forEach(c=>c.onclick=()=>{const t=c.dataset.t;S.evTypes.has(t)?S.evTypes.delete(t):S.evTypes.add(t);S.evLimit=200;renderEvents()});
  $('#ev-all').onclick=()=>{S.evTypes=new Set(types);renderEvents()};$('#ev-none').onclick=()=>{S.evTypes=new Set();renderEvents()};
  const q=$('#ev-search').value.trim().toLowerCase();

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import ast
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 
@@ -39,6 +41,27 @@ def test_dashboard_data_is_complete_and_json_serializable():
         assert all(0 <= row["service_level"] <= 1 for row in firm["yearly"])
         # Weekly means keep 50-year runs small enough for one HTML file.
         assert all(firm["weekly"][key] for key in ("inventory", "backlog", "cash"))
+
+
+def test_dashboard_event_labels():
+    root = Path(__file__).parents[1]
+    emitted = set()
+    for path in root.glob("*.py"):
+        for node in ast.walk(ast.parse(path.read_bytes())):
+            if isinstance(node, ast.Dict):
+                for key, value in zip(node.keys, node.values):
+                    if isinstance(key, ast.Constant) and key.value == "event":
+                        emitted.update(n.value for n in ast.walk(value) if isinstance(n, ast.Constant)
+                                       and isinstance(n.value, str) and not isinstance(value, ast.JoinedStr))
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                index = {"_event": 2, "close_firm_now": 3}.get(node.func.attr)
+                if index is not None and len(node.args) > index and isinstance(node.args[index], ast.Constant):
+                    emitted.add(node.args[index].value)
+    sources = [root / "dashboard.py", *root.glob("dashboard_*.js")]
+    js = "\n".join(path.read_text(encoding="utf-8") for path in sources)
+    maps = re.findall(r"(?:const EVENT=|Object.assign\(EVENT,)\{([^}]+)", js)
+    labels = set(re.findall(r"(\w+):'[^']+'", ",".join(maps)))
+    assert not emitted - labels
 
 
 def test_write_dashboard_html(tmp_path):
