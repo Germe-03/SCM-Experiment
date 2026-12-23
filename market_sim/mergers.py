@@ -12,6 +12,30 @@ if TYPE_CHECKING:
     from market_sim.runner import RunState, SimulationRunner
 
 
+# Words that say what a firm does, not who it is.
+_GENERIC = {"brauerei", "brauwerk", "domaine", "brennerei", "importer", "quelle", "bergquelle", "source", "fonte",
+            "aqua", "zunfthaus", "brasserie", "grotto", "gasthof", "gasthaus", "bar", "wirtschaft", "café", "osteria",
+            "restaurant", "bistro", "pizzeria", "beizli", "zum", "zur", "du", "da", "am", "goldenen"}
+_MERGED_SUFFIX = {"retailer": "Märkte AG", "wholesaler": "Handel AG", "distributor": "Logistik AG",
+                  "beer": "Brauereien AG", "wine": "Weinkellereien AG", "spirits": "Brennereien AG",
+                  "softdrinks": "Getränke AG", "water": "Mineralquellen AG"}
+
+
+def _core_name(name: str) -> str:
+    return next((word for word in name.split() if word.lower() not in _GENERIC and word != "&"), name.split()[0])
+
+
+def merger_name(big, small) -> str:
+    """Name of a merged firm from the telling part of both names."""
+    first, second = _core_name(big.name), _core_name(small.name)
+    if first == second:
+        return f"{first} Gruppe"
+    kind = big.category if big.stage == "factory" else big.stage
+    suffix = "Gastro AG" if big.channel == "restaurant" else _MERGED_SUFFIX.get(kind, "Gruppe")
+    name = f"{first} & {second} {suffix}"
+    return name if len(name) <= 40 else f"{first} Gruppe"
+
+
 class Mergers:
     """Evaluate, form and report mergers between active firms."""
 
@@ -233,12 +257,8 @@ class Mergers:
             if new_id not in existing_ids and new_id not in env.runtimes:
                 break
 
-        ratio = rev_small / rev_big if rev_big > 0 else 0.0
-        name = (
-            f"{big.name} & {small.name}"
-            if ratio >= self.cfg.double_name_ratio and " & " not in big.name + small.name
-            else big.name
-        )
+        name = merger_name(big, small)
+        name = runner._unique_name(name)
 
         extra_regions = []
         for region in [*big.extra_regions, *small.extra_regions, small.region]:

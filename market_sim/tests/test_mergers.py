@@ -58,6 +58,32 @@ def _prepare_pair(runner, state, first_id, second_id, first_revenue=1000.0, seco
     state.events.clear()
 
 
+def test_merger_names_fit_the_business():
+    from types import SimpleNamespace as F
+
+    from market_sim.mergers import merger_name
+
+    def firm(name, stage, category="beer", channel="store"):
+        return F(name=name, stage=stage, category=category, channel=channel)
+
+    assert merger_name(firm("Brauerei Edelweiss AG", "factory"), firm("Aare Brauerei", "factory")) == (
+        "Edelweiss & Aare Brauereien AG")
+    assert merger_name(firm("Léman Sélection SA", "wholesaler"), firm("Thur Handel", "wholesaler")) == (
+        "Léman & Thur Handel AG")
+    assert merger_name(firm("Aare Markt AG", "retailer"), firm("Aare Laden", "retailer")) == "Aare Gruppe"
+
+
+def test_merger_avoids_reusing_group_name():
+    runner, state = _runner(days=2)
+    big = runner.network.firm("wholesaler_01")
+    small = runner.network.firm("wholesaler_02")
+    _prepare_pair(runner, state, big.id, small.id, 1000, 100)
+    big.name = "Zentralschweiz Gruppe"
+    small.name = "Zentralschweiz Getränke AG"
+    runner.mergers._merge(runner, state, big, small)
+    assert runner.network.firm("wholesaler_f01").name == "Zentralschweiz Gruppe 2"
+
+
 def test_merger_creates_new_firm_and_closes_parents():
     runner, state = _runner()
     _prepare_pair(runner, state, "wholesaler_01", "wholesaler_02")
@@ -96,7 +122,7 @@ def test_merger_creates_new_firm_and_closes_parents():
     assert runner.env.merger_fixed_factor[new_id] == pytest.approx(
         1 + runner.config.mergers.integration_cost_share
     )
-    assert new_firm.name == f"{big.name} & {small.name}"
+    assert new_firm.name == f"{big.name.split()[0]} & {small.name.split()[0]} Handel AG"
     assert {big.id, small.id}.issubset(
         {event["firm"] for event in merger_events}
     )

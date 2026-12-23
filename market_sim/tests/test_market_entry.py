@@ -76,6 +76,18 @@ def test_entry_template_cash_and_name_cycle():
     assert runner.network.firm("retailer_e02").name == "Aare 2"
 
 
+def test_entry_skips_closed_name_without_skipping_id():
+    runner, _ = build_runner(years=1, days_per_year=2)
+    cfg = runner.config.market_entry
+    cfg.base_probability = cfg.max_probability = 1
+    state = runner.start()
+    old = runner.network.firm("wholesaler_01")
+    runner.env.runtimes[old.id].active = False
+    cfg.names["retailer"] = cfg.names["restaurant"] = [old.name, "Limmat Markt"]
+    runner.run_year(state)
+    assert runner.network.firm("retailer_e01").name == "Limmat Markt"
+
+
 def test_founding_enters_without_margin_or_shortage():
     runner, _ = build_runner(days_per_year=2)
     cfg = runner.config.market_entry

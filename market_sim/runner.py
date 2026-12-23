@@ -898,11 +898,24 @@ class SimulationRunner:
         state.events.append({"year": year, "day": self.config.simulation.days_per_year,
                              "firm": firm_id, "event": event, "details": details})
 
+    def _firm_names(self) -> set[str]:
+        return {firm.name for stage in self.network.stages for firm in stage.firms}
+
+    def _unique_name(self, base: str) -> str:
+        used = self._firm_names()
+        name = base
+        number = 1
+        while name in used:
+            number += 1
+            name = f"{base} {number}"
+        return name
+
     def spin_off(self, parent: Firm, state: RunState, region: str, capacity: int, machines: int, staff: int) -> str:
         """Phase 6: a site sold off by antitrust order becomes a new firm."""
         self._spin_offs = getattr(self, "_spin_offs", 0) + 1
         firm = parent.model_copy(deep=True, update={
-            "id": f"{parent.stage}_s{self._spin_offs:02d}", "name": f"{parent.name} ({REGION_DE.get(region, region)})",
+            "id": f"{parent.stage}_s{self._spin_offs:02d}",
+            "name": self._unique_name(f"{parent.name} ({REGION_DE.get(region, region)})"),
             "region": region, "extra_regions": [], "capacity": capacity, "machine_capacity": machines,
             "employees": staff, "inventory": 0, "backlog": 0, "suppliers": [],
             "cash": parent.cash * self.config.market_entry.start_cash_fraction,
@@ -1044,8 +1057,14 @@ class SimulationRunner:
             name_key = ("factory_import" if template.importer else f"factory_{template.category}") if stage == "factory" else (
                 "restaurant" if template.channel == "restaurant" else stage)
             names = cfg.names.get(name_key, cfg.names[stage])
-            cycle, index = divmod(counter - 1, len(names))
-            name = names[index] + (f" {cycle + 1}" if cycle else "")
+            used = self._firm_names()
+            position = counter - 1
+            while True:
+                cycle, index = divmod(position, len(names))
+                name = names[index] + (f" {cycle + 1}" if cycle else "")
+                if name not in used:
+                    break
+                position += 1
             firm = template.model_copy(deep=True, update={
                 "id": f"{stage}_e{counter:02d}", "name": name,
                 "archetype": archetypes[int(archetype_roll * len(archetypes))],
