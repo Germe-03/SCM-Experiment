@@ -230,6 +230,13 @@ erzeugen, ohne neue Simulation (dauert nur Sekunden):
 python -m market_sim.dashboard --rebuild runs/dashboard.html --open
 ```
 
+Übersicht aller Läufe als `runs/index.html` (wird nach jedem Dashboard unter
+`runs/` automatisch aktualisiert):
+
+```bash
+python -m market_sim.run_index --dir runs
+```
+
 Spielmodus, danach <http://localhost:8771> öffnen:
 
 ```bash

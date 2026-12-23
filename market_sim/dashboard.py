@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import sys
 import webbrowser
 
 from market_sim.config import load_market_config
@@ -12,6 +13,7 @@ from market_sim.dashboard_data import build_dashboard_data
 from market_sim.models import load_firms
 from market_sim.progress import add_progress_arguments
 from market_sim.run import run_simulation
+from market_sim.run_index import write_index
 from market_sim.serve import load_dashboard_data
 
 
@@ -1177,6 +1179,12 @@ def main(argv: list[str] | None = None) -> Path:
 def _publish(data: dict, out: Path, open_browser: bool) -> Path:
     path = write_dashboard_html(data, out / "dashboard.html").resolve()
     print(path)
+    runs = next((folder for folder in path.parents if folder.name == "runs"), None)
+    if runs is not None:
+        try:
+            write_index(runs)
+        except OSError as error:  # the dashboard itself is already written
+            print(f"Startseite nicht aktualisiert: {error}", file=sys.stderr)
     if open_browser:
         webbrowser.open(path.as_uri())
     return path
