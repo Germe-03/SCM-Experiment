@@ -92,6 +92,7 @@ assert.equal(S.fmFirm,'bank:B1'); assert.equal(S.tab,'firms');
 const count=Object.keys(D.firms).length;
 D.firms.B1={...D.firms[ids[0]],id:'B1'};
 assert.equal(vm.runInContext("bankActors()['bank:B1'].stage",context),'bank');
+assert.ok(vm.runInContext('bankActors()===bankActors()',context),'actor map is built once');
 assert.equal(Object.keys(D.firms).length,count+1);
 // A failure before the selected range still identifies the first failed year.
 D.banks.push({...D.banks[0], bank_id: 'failed', name: '<Failed>', year: 1, active: false},

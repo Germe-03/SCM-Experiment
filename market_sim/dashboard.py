@@ -411,8 +411,8 @@ let _courierNames=null;const courierName=id=>{if(!id)return '';if(!_courierNames
 const stageLabel=f=>f?.channel==='restaurant'?'Gastronomie':STAGE[f?.stage]||'';
 // Never print "-0": drop the sign when no digit is left after rounding.
 const noNeg0=s=>/[1-9]/.test(s)?s:s.replace(/^[-−]/,'');
-const nf=(v,d=0,min=0)=>v==null||isNaN(v)?'—':noNeg0(new Intl.NumberFormat('de-CH',{minimumFractionDigits:min,maximumFractionDigits:Math.max(d,min)}).format(v));
-const pct=v=>v==null||isNaN(v)?'—':noNeg0(new Intl.NumberFormat('de-CH',{style:'percent',maximumFractionDigits:1}).format(v));
+const nf=(v,d=0,min=0)=>v==null||isNaN(v)?'—':noNeg0((nf[d+'/'+min]||(nf[d+'/'+min]=new Intl.NumberFormat('de-CH',{minimumFractionDigits:min,maximumFractionDigits:Math.max(d,min)}))).format(v));
+const pct=v=>v==null||isNaN(v)?'—':noNeg0((pct.f||(pct.f=new Intl.NumberFormat('de-CH',{style:'percent',maximumFractionDigits:1}))).format(v));
 // Share prices: whole francs from 1'000, two decimals from 1 CHF, up to four below.
 const price=v=>Math.abs(v)>=1000?nf(v):Math.abs(v)>=1?nf(v,2,2):nf(v,4);
 // Changes above 1000 % read better as a factor (value is the relative change).
@@ -486,10 +486,12 @@ $('#structure').addEventListener('scroll',()=>{if(viewReady&&!restoringView)view
 // --- charts --------------------------------------------------------------
 const charts=[];
 function destroy(){while(charts.length)charts.pop().destroy()}
-function chart(id,cfg){const el=document.getElementById(id);if(!el)return;const old=window.Chart?.getChart(el);if(old){old.destroy();const k=charts.indexOf(old);if(k>=0)charts.splice(k,1)}el.setAttribute('role','img');el.setAttribute('aria-label',el.closest('.card')?.querySelector('h3')?.textContent||id);
+function chart(id,cfg){const el=document.getElementById(id);if(!el)return;const old=window.Chart?.getChart(el);if(old){old.destroy();const k=charts.indexOf(old);if(k>=0)charts.splice(k,1)}
+ // Skip cards that another view replaced and hid; animating thousands of points takes seconds.
+ if(el.closest('.card')?.style?.display==='none')return;const heavy=cfg.data.datasets.reduce((n,d)=>n+(d.data?.length||0),0)>3000;el.setAttribute('role','img');el.setAttribute('aria-label',el.closest('.card')?.querySelector('h3')?.textContent||id);
  if(!window.Chart){charts.push(offlineChart(el,cfg));return}
  Chart.defaults.color=css('--muted');Chart.defaults.borderColor=css('--line');Chart.defaults.font.family='system-ui,-apple-system,Segoe UI,sans-serif';
- const o=cfg.options||{};Chart.defaults.locale='de-CH';cfg.options={responsive:true,maintainAspectRatio:false,animation:matchMedia('(prefers-reduced-motion: reduce)').matches?false:{duration:250},interaction:{mode:'index',intersect:false},
+ const o=cfg.options||{};Chart.defaults.locale='de-CH';cfg.options={responsive:true,maintainAspectRatio:false,animation:heavy||matchMedia('(prefers-reduced-motion: reduce)').matches?false:{duration:250},interaction:{mode:'index',intersect:false},
   plugins:{legend:{display:cfg.data.datasets.length>1,labels:{boxWidth:12,usePointStyle:true}},tooltip:{itemSort:(a,b)=>b.parsed.y-a.parsed.y},...(o.plugins||{})},...o};
  applyUnits(id,cfg);charts.push(new Chart(el,cfg))}
 // Hover mode for side-by-side stacks: the bar nearest to the mouse decides which stack is shown.
@@ -612,10 +614,11 @@ function renderMarket(){renderPhase10Market();const rows=(D.brands||[]).filter(r
 
 // --- Firmen --------------------------------------------------------------
 // Bank keys are namespaced only in the UI; simulation IDs remain unchanged.
-function bankActors(){const actors={};for(const r of D.banks||[]){const key='bank:'+r.bank_id;
+// D never changes, so the actor maps are built once (they are read in every table cell).
+function bankActors(){if(bankActors.cache)return bankActors.cache;const actors={};for(const r of D.banks||[]){const key='bank:'+r.bank_id;
  if(!actors[key])actors[key]={id:key,bank_id:r.bank_id,name:r.name,stage:'bank',entry_year:Math.max(1,r.founded_year||r.year),exit_year:null,yearly:[]};
  const f=actors[key];f.yearly.push(r);if(!r.active)f.exit_year=f.exit_year==null?r.year:Math.min(f.exit_year,r.year)}
- for(const f of Object.values(actors))f.yearly.sort((a,b)=>a.year-b.year);return actors}
+ for(const f of Object.values(actors))f.yearly.sort((a,b)=>a.year-b.year);return bankActors.cache=actors}
 function showActor(id){navigateView(()=>{hideStructure();S.fmFirm=bankActors()['bank:'+id]?'bank:'+id:courierActors()[id]?id:id;S.flow=null;if($('#flow').open)$('#flow').close();showTab('firms');$('#fm-detail').scrollIntoView({block:'start',behavior:'instant'})})}
 function closeActor(){navigateView(()=>{S.fmFirm=null;renderFirms()})}
 function bankRatio(b){const assets=Math.max(b.loans||0,(b.deposits||0)+(b.equity||0));return assets>0?b.equity/assets:null}
@@ -639,12 +642,12 @@ function renderFirms(){
  $$('#fm-table tr[data-actor]').forEach(r=>{r.tabIndex=0;const go=()=>{showActor(r.dataset.actor)};r.onclick=go;r.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}}});
  renderFirmDetail();$$('#fm-detail [data-close-actor]').forEach(b=>b.onclick=closeActor)}
 // Couriers come from the carrier reports; keys are namespaced only in the UI.
-function courierActors(){const actors={},total={};for(const r of D.carriers||[])total[r.year]=(total[r.year]||0)+(+r.units||0);
+function courierActors(){if(courierActors.cache)return courierActors.cache;const actors={},total={};for(const r of D.carriers||[])total[r.year]=(total[r.year]||0)+(+r.units||0);
  for(const r of (D.carriers||[]).filter(r=>r.kind==='courier')){const key='courier:'+r.carrier;
   if(!actors[key])actors[key]={id:key,courier_id:r.carrier,name:r.name,stage:'courier',entry_year:r.year,exit_year:null,yearly:[]};
   actors[key].yearly.push({...r,market_share:total[r.year]?(+r.units||0)/total[r.year]:null})}
  for(const f of Object.values(actors)){f.yearly.sort((a,b)=>a.year-b.year);f.entry_year=f.yearly[0].year;const last=f.yearly.at(-1).year;f.exit_year=last<D.meta.years?last+1:null}
- return actors}
+ return courierActors.cache=actors}
 function renderCourierDetail(id){const root=$('#fm-detail'),f=courierActors()['courier:'+id];if(!f){root.innerHTML=empty('Kein Kurier ausgewählt.');return}
  const y=f.yearly.filter(r=>inRange(r.year)),last=y.at(-1),gone=f.exit_year!=null&&f.exit_year<=range.to;
  if(!last){root.innerHTML=empty('Dieser Kurier war im gewählten Zeitraum nicht aktiv.');return}
@@ -816,7 +819,9 @@ function renderBanks(){
   return `<tr><td>${bankLink(b.bank_id,b.name)}</td><td class="num" data-value="${b.customers}">${nf(b.customers)}</td><td class="num" data-value="${b.equity}">${chf(b.equity)}</td><td class="num" data-value="${bankRatio(b)==null?'':(bankRatio(b))*100}">${pct(bankRatio(b))}</td><td class="num" data-value="${b.loans}">${chf(b.loans)}</td><td class="num" data-value="${b.deposits}">${chf(b.deposits)}</td><td class="num" data-value="${b.profit}">${chf(b.profit)}</td><td class="num" data-value="${b.write_offs}">${chf(b.write_offs)}</td><td class="num" data-value="${b.credit_rejections||0}">${nf(b.credit_rejections||0)}</td><td class="num" data-value="${b.fee_income||0}">${chf(b.fee_income||0)}</td><td>${b.active?'aktiv':'pleite seit Jahr '+since}</td></tr>`
  }).join(''):`<tr><td colspan="11">${empty('Keine Bankberichte für dieses Jahr.')}</td></tr>`)+'</tbody>';wireBankLinks($('#fi-banks'))}
 // Points are closes of calendar buckets within each simulation year.
-function stockPoints(period){const s=D.stocks||{days:[],years:[]},inYears=s.days.map((_,i)=>i).filter(i=>inRange(s.years[i])),points=typeof stockWinFilter==='function'?stockWinFilter(inYears):inYears;
+function stockPoints(period){if(stockPoints.data!==D.stocks){stockPoints.data=D.stocks;stockPoints.cache=new Map()}
+ const key=period+'|'+range.from+'|'+range.to+'|'+(typeof stockWin==='function'?JSON.stringify(stockWin()):'');let hit=stockPoints.cache.get(key);if(!hit)stockPoints.cache.set(key,hit=stockPointsRaw(period));return hit}
+function stockPointsRaw(period){const s=D.stocks||{days:[],years:[]},inYears=s.days.map((_,i)=>i).filter(i=>inRange(s.years[i])),points=typeof stockWinFilter==='function'?stockWinFilter(inYears):inYears;
  if(period!=='month')return points;
  const key=i=>s.years[i]+':'+Math.min(11,Math.floor(((s.days[i]-1)%D.meta.days_per_year)*12/D.meta.days_per_year));
  return points.filter((i,j)=>j===points.length-1||key(i)!==key(points[j+1]))}
@@ -852,7 +857,7 @@ function renderStocks(){const s=D.stocks||{days:[],years:[],index:[],prices:{}},
  $('#sx-selection-hint').textContent=`${S.stockFirms.length} von 5 Firmen ausgewählt. Bei späterem Börsengang gilt der erste verfügbare Kurs als Start.`;
  $('#sx-selected').innerHTML=S.stockFirms.map(id=>`<button class="chip" data-remove-stock="${esc(id)}" aria-label="${actorLabel(id)} aus Vergleich entfernen">${actorLabel(id)} ×</button>`).join('');
  $$('#sx-selected button').forEach(b=>b.onclick=()=>{S.stockFirms=S.stockFirms.filter(id=>id!==b.dataset.removeStock);render()});
- $('#sx-index-switch').innerHTML=stockIndexSwitch('sx',true);wireStockIndexSwitch($('#sx-index-switch'),'sx',render);renderStockChart('sx-compare',S.stockFirms,stockIndexShown('sx',true),period,null);renderEtfs();
+ $('#sx-index-switch').innerHTML=stockIndexSwitch('sx',true);wireStockIndexSwitch($('#sx-index-switch'),'sx',render);renderEtfs();renderStockChart('sx-compare',S.stockFirms,stockIndexShown('sx',true),period,null);
  const first=all[0],final=all.at(-1),rows=ids.filter(id=>s.prices[id][final]!=null).map(id=>({id,price:s.prices[id][final],cap:s.prices[id][final]*(D.meta.shares_per_firm||1000000),change:s.prices[id][first]>0?s.prices[id][final]/s.prices[id][first]-1:null}));
  const name=r=>`<a href="#firms" data-firm="${esc(r.id)}">${actorLabel(r.id)}</a>`;
  $('#sx-top').innerHTML='<thead><tr><th>Name</th><th>Stufe</th><th>Kurs</th><th>Veränderung</th><th>Börsenwert</th></tr></thead><tbody>'+rows.sort((a,b)=>b.cap-a.cap).slice(0,10).map(r=>`<tr class="click" tabindex="0" data-stock-add="${esc(r.id)}"><td>${name(r)}</td><td>${esc(fmGroupLabel(fmGroup(firm(r.id))))}</td><td class="num" data-value="${r.price}">${price(r.price)} CHF</td><td class="num" data-value="${r.change==null?'':(r.change)*100}">${growth(r.change)}</td><td class="num" data-value="${r.cap}">${chf(r.cap)}</td></tr>`).join('')+(rows.length?'':'<tr><td colspan="5">Keine kotierten Firmen am Ende des Zeitraums.</td></tr>')+'</tbody>';
