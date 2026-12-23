@@ -30,7 +30,7 @@ from market_sim.environment import MarketEnvironment, MarketResult
 from market_sim.classification import classify, observe
 from market_sim.kpi import ARCHETYPE_DE, REGION_DE, STAGE_DE, chf
 from market_sim.kpi import (
-    AnnualReport, BankAnnualReport, SystemKPIs, bullwhip_variance_ratio, herfindahl_index,
+    AnnualReport, BankAnnualReport, SystemKPIs, normalized_bullwhip_ratio, herfindahl_index,
     service_level,
 )
 from market_sim.models import STAGES, Firm, SupplyNetwork
@@ -567,7 +567,7 @@ class SimulationRunner:
         retailer_served = {firm.id: 0 for firm in self._firms()}
         demand_series: list[float] = []
         expected_demand = 0.0
-        factory_order_series: list[float] = []
+        order_series = {stage: [] for stage in STAGES}
         daily_quality = {firm.id: [] for firm in self._firms()}
         daily_turnover = {firm.id: [] for firm in self._firms()}
         utilization = {firm.id: [] for firm in self._firms()}
@@ -642,10 +642,12 @@ class SimulationRunner:
             if self.stock_market is not None:
                 self.stock_market.daily(self, state, year + 1, day, global_day)
             demand_series.append(total_demand)
-            factory_order_series.append(sum(
-                decisions[f.id].order_qty for f in self.network.firms_in("factory")
-                if f.id in decisions
-            ))
+            for stage in STAGES[:-1]:
+                order_series[stage].append(sum(
+                    sum(info["split_orders"].get(f.id, {}).values())
+                    for f in self.network.firms_in(stage)
+                ))
+            order_series["factory"].append(info["production_started"])
             global_day += 1
             self._dealer_daily(daily_series)
             for firm in self._firms():
@@ -699,7 +701,7 @@ class SimulationRunner:
             year + 1, summaries[-1], price_totals, retailer_served,
             retailer_lost, stockout_days, utilization, daily_turnover,
             daily_quality, ordered_edges, shipped_edges, demand_series,
-            factory_order_series,
+            order_series,
             b2b_received, b2b_shipped, daily_prices,
         )
         kpis = self._add_experiment_kpis(kpis, reports, annual_reports[-1] if annual_reports else None, summaries[-1])
@@ -1160,7 +1162,7 @@ class SimulationRunner:
     def _build_reports(
         self, year, summaries, prices, served, lost, stockouts, utilization,
         turnover, qualities, ordered_edges, shipped_edges, demand_series,
-        factory_order_series,
+        order_series,
         b2b_received, b2b_shipped,
         daily_prices,
     ):
@@ -1234,6 +1236,8 @@ class SimulationRunner:
         customer_revenue = sum(
             summaries[firm.id].revenue for firm in self.network.firms_in("retailer")
         )
+        bullwhip = {stage: normalized_bullwhip_ratio(orders, demand_series)
+                    for stage, orders in order_series.items()}
         kpis = SystemKPIs(
             year=year, total_profit=sum(item.profit for item in summaries.values()),
             total_backlog=sum(runtime.backlog for runtime in self.env.runtimes.values()),
@@ -1242,7 +1246,8 @@ class SimulationRunner:
             average_quality=sum(report.average_quality for report in reports.values()) / len(reports),
             market_concentration=herfindahl_index(
                 [s for f, s in retailer_shares.items() if self.network.firm(f).channel != "restaurant"]),
-            bullwhip_ratio=bullwhip_variance_ratio(factory_order_series, demand_series),
+            bullwhip_ratio=bullwhip["factory"],
+            **{f"bullwhip_{stage}": value for stage, value in bullwhip.items()},
             service_level=service_level(total_served, total_served + total_lost),
         )
         kpis = kpis.model_copy(update={f"hhi_{stage}": herfindahl_index(

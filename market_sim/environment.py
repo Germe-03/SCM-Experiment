@@ -607,6 +607,7 @@ class MarketEnvironment:
         # 5. P2 fix: split each order across all allowed suppliers.
         selected_suppliers: dict[str, str] = {}
         split_orders: dict[str, dict[str, int]] = {}
+        production_started: dict[str, int] = {}
         for stage in STAGES:
             for firm in sorted(self.network.firms_in(stage), key=lambda item: item.id):
                 if not self.runtimes[firm.id].active:
@@ -618,7 +619,7 @@ class MarketEnvironment:
                     # when the optional clamp is enabled.
                     if self.enforce_capacity:
                         quantity = min(quantity, self._effective_capacity(firm.id))
-                    if self._harvest_producer(firm):
+                    if self._harvest_producer(firm, production_started):
                         continue
                     quantity = self.affordable_units(firm.id, quantity, self.unit_production_cost(firm))
                     planned = self._planned_components(firm.id)
@@ -627,6 +628,7 @@ class MarketEnvironment:
                     else:
                         self._procure_and_book(firm, self.runtimes[firm.id], quantity)
                     # P1 fix: a factory production start is its replenishment order.
+                    production_started[firm.id] = quantity
                     self.runtimes[firm.id].on_order += quantity
                     self.runtimes[firm.id].incoming_shipments[-1] += quantity
                     if quantity:
@@ -716,6 +718,7 @@ class MarketEnvironment:
             "shipments": shipped_this_period,
             "selected_suppliers": selected_suppliers,
             "split_orders": split_orders,
+            "production_started": sum(production_started.values()),
             "consumer_demand_shares": demand_shares,
             "consumer_units_sold": consumer_sales,
             "consumer_units_sold_total": sum(consumer_sales.values()),
@@ -1097,7 +1100,7 @@ class MarketEnvironment:
         runtime.pay("pfandsystem", deposit)
         runtime.pay("rohstoffe", amount - tax - duty - deposit)
 
-    def _harvest_producer(self, firm: Firm) -> bool:
+    def _harvest_producer(self, firm: Firm, production_started: dict[str, int] | None = None) -> bool:
         """Wineries press grapes once a year; the wine matures before it can be sold."""
         book = self.brand_book
         if not book.categories_on or firm.category != "wine" or firm.importer:
@@ -1129,6 +1132,8 @@ class MarketEnvironment:
         for brand_id, units in book.production_mix(firm.id, batch).items():
             brand = book.brands[brand_id]
             runtime.maturing.append((self.period + brand.maturation_days, brand_id, units, bonus))
+        if production_started is not None:
+            production_started[firm.id] = batch
         return True
 
     def _release_matured(self) -> None:

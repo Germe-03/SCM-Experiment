@@ -105,6 +105,7 @@ def test_firm_at_line_orders_and_produces_only_when_disabled(enabled):
         rt.adjust_cash(-100 - rt.cash)
     _, info = env.step(0, {fid: 5 for fid in env.runtimes})
     assert any(sum(a.values()) for a in info["split_orders"].values()) is (not enabled)
+    assert (info["production_started"] > 0) is (not enabled)
     factories = env.network.firms_in("factory")
     assert any(env.runtimes[f.id].purchase_cost > 0 for f in factories) is (not enabled)
     # Obligatory costs continue and may breach the line.

@@ -258,7 +258,7 @@ body:has(dialog[open]){overflow:hidden}
   <div class="card"><h3>Marge pro Stufe</h3><div class="chart"><canvas id="ch-margin"></canvas></div></div>
   <div class="card"><h3>Auslastung pro Stufe</h3><div class="chart"><canvas id="ch-util"></canvas></div></div>
   <div class="card"><h3>Verlorene Verkäufe</h3><div class="chart"><canvas id="ch-lost"></canvas></div></div>
-  <div class="card"><h3>Bullwhip (Bestellschwankung ÷ Nachfrageschwankung)</h3><div class="chart"><canvas id="ch-bull"></canvas></div></div>
+  <div class="card"><h3>Bullwhip</h3><p class="lead">1 = so ruhig wie die Nachfrage, höhere Werte bedeuten stärkere relative Schwankungen der Bestellungen oder Produktionsstarts.</p><div class="chart"><canvas id="ch-bull"></canvas></div></div>
   <div class="card"><h3>Transportkosten und Treibstoff</h3><div class="chart"><canvas id="ch-transport"></canvas></div></div>
   <div class="card"><h3>Eigene Flotte oder Transportdienst</h3><div class="chart"><canvas id="ch-service"></canvas></div></div>
   <div class="card wide"><h3>Ausbau und neue Standorte</h3><div class="chart"><canvas id="ch-build"></canvas></div></div>
@@ -824,7 +824,7 @@ function renderStructure(){$('#ms-legend').innerHTML=['factory','distributor','w
 
 // --- Lieferkette, Finanzen, Staat, F&E ----------------------------------
 function renderChain(){renderCommodities();lines('ch-margin',byStage('margin_'),{fmt:'pct'});lines('ch-util',byStage('utilization_'),{fmt:'pct'});
- lines('ch-lost',[{label:'Verlorene Verkäufe',get:x=>x.total_lost_sales,color:css('--bad')}]);lines('ch-bull',[{label:'Bullwhip',get:x=>x.bullwhip_ratio}]);
+ lines('ch-lost',[{label:'Verlorene Verkäufe',get:x=>x.total_lost_sales,color:css('--bad')}]);lines('ch-bull',sys().some(x=>x.bullwhip_factory!=null)?byStage('bullwhip_'):[{label:'Bullwhip (alte Berechnung)',get:x=>x.bullwhip_ratio}]);
  lines('ch-transport',[{label:'Transportkosten',get:x=>x.transport_cost,fmt:'chf'},{label:'Treibstoffindex',get:x=>x.fuel_index,axis:'y2'}],{fmt:'chf'});
  lines('ch-service',[{label:'Firmen mit Transportdienst',get:x=>x.firms_using_service},{label:'Schäden (Einheiten)',get:x=>x.damaged_units,axis:'y2'}]);
  const s=sys();chart('ch-build',{type:'bar',data:{labels:s.map(x=>x.year),datasets:[{label:'Ausbauten',data:s.map(x=>x.expansions),backgroundColor:pal()[0]+'bb'},{label:'Neue Standorte',data:s.map(x=>x.new_sites),backgroundColor:pal()[2]+'bb'}]},options:{scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true}}}})}

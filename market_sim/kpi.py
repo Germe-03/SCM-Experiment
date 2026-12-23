@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from statistics import variance
+from statistics import mean, variance
 
 from pydantic import BaseModel, Field
 
@@ -18,6 +18,15 @@ def bullwhip_variance_ratio(orders: list[float], demand: list[float]) -> float:
         return 1.0
     order_variance = variance(orders) if len(orders) >= 2 else 0.0
     return order_variance / variance(demand)
+
+
+def normalized_bullwhip_ratio(orders: list[float], demand: list[float]) -> float:
+    """Compare squared coefficients of variation, neutral for flat demand."""
+    if len(demand) < 2 or not mean(demand) or not variance(demand):
+        return 1.0
+    if len(orders) < 2 or not mean(orders):
+        return 0.0
+    return (variance(orders) / mean(orders) ** 2) / (variance(demand) / mean(demand) ** 2)
 
 
 def service_level(served: int, demand: int) -> float:
@@ -115,6 +124,10 @@ class SystemKPIs(BaseModel):
     average_quality: float = Field(ge=0, le=1)
     market_concentration: float = Field(ge=0, le=1)
     bullwhip_ratio: float = Field(ge=0)
+    bullwhip_retailer: float | None = Field(default=None, ge=0)
+    bullwhip_wholesaler: float | None = Field(default=None, ge=0)
+    bullwhip_distributor: float | None = Field(default=None, ge=0)
+    bullwhip_factory: float | None = Field(default=None, ge=0)
     service_level: float = Field(ge=0, le=1)
     # Experiment indicators (see README, section Experiment).
     margin_retailer: float = 0.0
