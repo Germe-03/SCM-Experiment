@@ -306,6 +306,10 @@ class PolicyConfig(ConfigModel):
     # Open orders beyond this many days of supplier capacity are cancelled so
     # customers can reorder elsewhere; None keeps orders queued forever.
     max_backlog_days: float | None = Field(default=None, gt=0)
+    # Compare stock and need per category when ordering and delivering (only with categories).
+    order_by_category: bool = False
+    # Orders beyond this many days of a supplier's capacity go to the next best one (None: they queue).
+    supplier_max_wait_days: float | None = Field(default=None, gt=0)
 
 
 class AdaptiveStrategyConfig(ConfigModel):
@@ -377,6 +381,9 @@ class MarketEntryConfig(ConfigModel):
     start_capacity_fraction: float = Field(default=0.5, gt=0, le=1)
     # Target daily capacity as a share of peers' sales over the last year.
     founding_size_share: float = Field(default=0.05, ge=0, le=1)
+    # A stage below this share of its needed capacity gets a newcomer up to this multiple of the template.
+    severe_shortage_ratio: float = Field(default=0.0, ge=0)
+    severe_entry_scale: float = Field(default=1.0, gt=0)
     # Smallest template fraction, subject to the entry capacity cap.
     min_entry_scale: float = Field(default=0.05, gt=0, le=1)
     # Operating-cost runway, in months, in addition to the cash floor rule.
@@ -735,6 +742,13 @@ class GeographyConfig(ConfigModel):
     expand_utilization: float = Field(default=0.9, ge=0, le=1.01)
     stage_utilization_min: float = Field(default=0.85, ge=0, le=1.01)
     expand_fraction: float = Field(default=0.2, gt=0)
+    # A firm with losses and less use than this for shrink_after_years closes up to shrink_step
+    # of its capacity a year, until shrink_target is reached (0 = never).
+    shrink_utilization: float = Field(default=0.0, ge=0, le=1)
+    shrink_target: float = Field(default=0.7, gt=0, le=1)
+    shrink_step: float = Field(default=0.25, ge=0, lt=1)
+    shrink_after_years: int = Field(default=2, ge=1)
+    shrink_min_service: float = Field(default=0.9, ge=0, le=1)
     cash_cover: float = Field(default=1.5, ge=0)
     site_fraction: float = Field(default=0.3, gt=0)
     site_coverage_gap: float = Field(default=0.7, gt=0)

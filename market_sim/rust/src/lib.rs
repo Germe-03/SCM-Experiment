@@ -178,40 +178,72 @@ pub unsafe extern "C" fn mk_round(
     count
 }
 
-/// Give the units sold per pair to the classes and book them in the class statistics.
+/// Give the units on offer per pair to the classes and book them in the class statistics.
+/// Same steps as `share_among_classes` in brands.py; `units` returns what found a buyer.
 #[no_mangle]
 pub unsafe extern "C" fn mk_split(
-    pairs: usize, classes: usize, brands: usize, cats: usize, served: usize,
-    index: *const u32, units: *const i64, wants: *const f64, class_rank: *const u32,
+    pairs: usize, classes: usize, brands: usize, cats: usize, offered: usize,
+    index: *const u32, units: *mut i64, wants: *const f64,
     price: *const f64, cat: *const u32, brand: *const u32,
     unmet: *mut i64, bought: *mut i64, spend: *mut f64, cat_units: *mut i64, brand_units: *mut i64,
 ) {
-    let (index, units, wants) = (s(index, served), s(units, served), s(wants, pairs * classes));
-    let (class_rank, price, cat, brand) = (s(class_rank, classes), s(price, pairs), s(cat, pairs), s(brand, pairs));
+    let (index, units, wants) = (s(index, offered), m(units, offered), s(wants, pairs * classes));
+    let (price, cat, brand) = (s(price, pairs), s(cat, pairs), s(brand, pairs));
     let (unmet, bought, spend) = (m(unmet, classes), m(bought, classes), m(spend, classes));
     let (cat_units, brand_units) = (m(cat_units, classes * cats), m(brand_units, classes * brands));
-    let (mut items, mut who) = (Vec::with_capacity(classes), Vec::with_capacity(classes));
-    let (mut out, mut rank) = (Vec::new(), Vec::new());
-    for (&p, &sold) in index.iter().zip(units) {
+    let mut credit = vec![0.0f64; classes];
+    let mut got = vec![0i64; classes];
+    let mut takers: Vec<usize> = Vec::with_capacity(classes);
+    for (&p, sold) in index.iter().zip(units.iter_mut()) {
         let p = p as usize;
-        items.clear();
-        who.clear();
-        for n in 0..classes {
-            let want = wants[p * classes + n];
+        let row = &wants[p * classes..(p + 1) * classes];
+        let mut total = 0.0;
+        takers.clear();
+        for (n, &want) in row.iter().enumerate() {
             if !want.is_nan() {
-                items.push((want, class_rank[n]));
-                who.push(n);
+                total += want;
+                if want > 0.0 {
+                    takers.push(n);
+                }
             }
         }
-        largest_remainder(sold, &items, &mut out, &mut rank);
-        for (&n, &got) in who.iter().zip(&out) {
-            if got != 0 && unmet[n] != 0 {
-                let got = got.min(unmet[n]);
-                unmet[n] -= got;
-                bought[n] += got;
-                spend[n] += got as f64 * price[p];
-                cat_units[n * cats + cat[p] as usize] += got;
-                brand_units[n * brands + brand[p] as usize] += got;
+        let scale = *sold as f64 / total;
+        let mut left = *sold;
+        for &n in &takers {
+            credit[n] += row[n] * scale;
+            got[n] = 0;
+        }
+        for &n in &takers {
+            let whole = (credit[n].floor() as i64).min(unmet[n]).min(left);
+            if whole > 0 {
+                got[n] = whole;
+                credit[n] -= whole as f64;
+                unmet[n] -= whole;
+                left -= whole;
+            }
+        }
+        while left > 0 {
+            let mut best = usize::MAX;
+            for &n in &takers {
+                if unmet[n] > 0 && (best == usize::MAX || credit[n] > credit[best]) {
+                    best = n;
+                }
+            }
+            if best == usize::MAX {
+                break;
+            }
+            got[best] += 1;
+            credit[best] -= 1.0;
+            unmet[best] -= 1;
+            left -= 1;
+        }
+        *sold -= left;
+        for &n in &takers {
+            if got[n] > 0 {
+                bought[n] += got[n];
+                spend[n] += got[n] as f64 * price[p];
+                cat_units[n * cats + cat[p] as usize] += got[n];
+                brand_units[n * brands + brand[p] as usize] += got[n];
             }
         }
     }

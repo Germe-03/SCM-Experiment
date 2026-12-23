@@ -71,13 +71,14 @@ def test_runner_emits_sane_reports_and_dynamic_reputation():
     )
 
 
-def test_system_service_level_uses_retailer_sales_and_losses(monkeypatch):
-    daily_sales = []
+def test_system_service_level_counts_only_what_nobody_delivered(monkeypatch):
+    daily_sales, daily_lost = [], []
     fulfill = BrandBook.fulfill
 
     def record_sales(self, env, total_demand):
         requested, sold, lost = fulfill(self, env, total_demand)
         daily_sales.append(sum(sold.values()))
+        daily_lost.append(lost)
         return requested, sold, lost
 
     monkeypatch.setattr(BrandBook, "fulfill", record_sales)
@@ -85,7 +86,9 @@ def test_system_service_level_uses_retailer_sales_and_losses(monkeypatch):
     assert any(k.total_lost_sales for k in result.system_kpis)
     for i, kpis in enumerate(result.system_kpis):
         served = sum(daily_sales[i * 12:(i + 1) * 12])
-        lost = sum(result.annual_reports[i][f.id].lost_sales for f in result.network.firms_in("retailer"))
+        lost = sum(daily_lost[i * 12:(i + 1) * 12])
+        # A store also counts customers who then bought elsewhere.
+        assert lost <= sum(result.annual_reports[i][f.id].lost_sales for f in result.network.firms_in("retailer"))
         assert kpis.total_lost_sales == lost
         assert kpis.service_level == pytest.approx(served / (served + lost))
 

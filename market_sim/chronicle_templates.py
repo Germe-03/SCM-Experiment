@@ -68,6 +68,11 @@ EVENT_TEMPLATES: dict[str, list[dict[str, str | None]]] = {
         {"text": "{zeit} wurde die Erweiterung von {firma} fertiggestellt.", "when": None},
         {"text": "{zeit} ergänzte eine abgeschlossene Erweiterung den Betrieb von {firma}.", "when": None},
     ],
+    "capacity_reduced": [
+        {"text": "{zeit} legte {firma} einen Teil der Kapazität still.", "when": None},
+        {"text": "{zeit} baute {firma} leere Kapazität ab.", "when": None},
+        {"text": "{zeit} verkleinerte sich {firma}, weil Aufträge fehlten.", "when": None},
+    ],
     "restructuring": [
         {"text": "{zeit} nahm {firma} eine Umstrukturierung vor.", "when": None},
         {"text": "{zeit} ordnete {firma} ihre Organisation neu.", "when": None},
@@ -368,6 +373,16 @@ GROUP_TEMPLATES: dict[str, dict[str, list[str]]] = {
             "{zeit} schlossen {anzahl} Firmen je den Bau eines Standorts ab, darunter {liste}.",
         ],
     },
+    "capacity_reduced": {
+        "two": [
+            "{zeit} legten {liste} je einen Teil der Kapazität still.",
+            "{zeit} bauten {liste} je leere Kapazität ab.",
+        ],
+        "many": [
+            "{zeit} legten {anzahl} Firmen Kapazität still, darunter {liste}.",
+            "{zeit} bauten {anzahl} Firmen leere Kapazität ab, darunter {liste}.",
+        ],
+    },
     "expand_finished": {
         "two": [
             "{zeit} schlossen {liste} je eine Erweiterung ab.",
@@ -470,6 +485,7 @@ EVENT_IMPORTANCE: dict[str, int] = {
     "rnd_success": 5,
     "site_finished": 4,
     "expand_finished": 4,
+    "capacity_reduced": 4,
     "restructuring": 5,
     "strategy_change": 3,
     "bankruptcy": 9,

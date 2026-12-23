@@ -25,7 +25,7 @@ CAT_DE = {"beer": "Bier", "wine": "Wein", "spirits": "Spirituosen",
           "softdrinks": "Softdrinks", "water": "Wasser"}
 EXIT_DE = {"bankruptcy": "Konkurs", "takeover": "Übernahme", "poisoning": "Vergiftung", "merger": "Fusion"}
 KEY_EVENTS = {"takeover", "merger_formed", "merger_blocked", "holding_formed", "holding_takeover",
-              "holding_dissolved", "holding_sold", "poisoning", "offence_detected", "rnd_success", "site_finished", "expand_finished",
+              "holding_dissolved", "holding_sold", "poisoning", "offence_detected", "rnd_success", "site_finished", "expand_finished", "capacity_reduced",
               "restructuring", "strategy_change", "bankruptcy", "stake_bought", "breakup", "spin_off",
               "rnd_implemented", "patent_granted", "patent_expired"}
 YEAR_EVENTS = {"merger_formed", "merger_blocked", "holding_formed", "holding_takeover", "holding_dissolved", "recession", "raw_material_shortage", "cost_shock", "wage_push", "trend_change", "poisoning",

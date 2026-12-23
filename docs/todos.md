@@ -38,8 +38,21 @@ Behoben am 23.12.2026:
 - **Namen:** Fusionierte und neue Firmen sowie neue Marken haben eigene, eindeutige Namen.
 - **Messwerte (50 Jahre, Seeds 0/1/2, mit Lieferverträgen):** Systemgewinn 304/332/327 Mrd (vorher 273/336/263), Konkurse 31/32/12 (vorher 33/23/19), Lieferquote 93 bis 94 %, in den Jahren 1 bis 5 82 bis 87 %. Kuriere starten nur noch 1- bis 3-mal statt 32- bis 38-mal, und keiner geht mehr in Konkurs.
 
+Behoben am 23.12.2026 (Belieferung, Branch `weiter`):
+
+- **Verkäufe ohne Käufer:** Beim Verteilen eines Regals auf die Kundenklassen gingen kleine Klassen durch Rundung leer aus, grosse bekamen mehr, als sie brauchten. 28 bis 40 % der verkauften Menge hatte darum keinen Käufer. Jetzt wird nur verkauft, was jemand will (`brands.share_among_classes`, gleich im Rust-Kern).
+- **Bestellen nach Getränkeart:** Händler bestellten nur eine Gesamtmenge. Volle Bierlager bremsten so die Nachbestellung von Wasser. Jetzt zählt die Lücke je Kategorie, und gemischte Lieferanten liefern nur, was fehlt (`policy.order_by_category`). Importeure rechnen ihre längere Lieferzeit ein.
+- **Volle Lieferanten:** Ein Lieferant nimmt neue Bestellungen nur für 3 Tage seiner Kapazität an, der Rest geht an den nächstbesten (`policy.supplier_max_wait_days`).
+- **Leere Kapazität:** Wer zwei Jahre Verlust macht und unter 55 % ausgelastet ist, legt bis zu einem Viertel pro Jahr still. Das gilt nur, wenn Aufträge fehlen, nicht wenn Ware fehlt (`geography.shrink_*`). Schon nach einem Jahr zu schrumpfen, ohne diese Unterscheidung, liess den Markt in einem Seed auf 27 % Lieferquote kippen.
+- **Ausbau und Eintritte:** Hersteller dürfen ausbauen, wenn ihre eigene Branche voll ist (vorher zählten alle Branchen zusammen). Fehlt einer Stufe mehr als 10 % des Bedarfs, kommt sofort eine Firma bis zur dreifachen Vorlagengrösse (`market_entry.severe_*`).
+- **Lieferquote** des Systems zählt nur noch, was niemand liefern konnte. Vorher zählte auch, wer im ersten Laden leer ausging und im zweiten kaufte. Die Werte sind deshalb nicht mit älteren Läufen vergleichbar.
+- **Fixkosten** zählen Maschinen nicht mehr doppelt zur Kapazität.
+- **Messwerte (50 Jahre, Seeds 0/1/2):** Lieferquote 98.5/98.8/98.9 % (Jahre 1 bis 5 rund 95 %, tiefstes Jahr ab Jahr 2: 88 %), Systemgewinn 133/119/111 Mrd, Konkurse 32/39/28, Margen im Schnitt Läden 3.5 bis 4.9 %, Grosshandel 1.5 bis 3.2 %, Verteilung 3.0 bis 3.3 %, Hersteller 6.7 bis 10.4 %. Der frühere Gewinn (304 Mrd bei Seed 0) enthielt die Verkäufe ohne Käufer.
+
 Noch offen:
 
+- **Erster Sommer:** Im ersten Jahr fehlen rund 17 % der Ware, vor allem im Sommer. Die Firmen kennen die Saison noch nicht und legen vor dem Sommer keinen Vorrat an.
+- **Hersteller schwach ausgelastet:** im Schnitt 53 bis 55 % über 50 Jahre.
 - **Kuriere sind selten:** In manchen Läufen gibt es über Jahre keinen Kurier, weil fast alle Firmen eigene Lastwagen oder die Post nutzen. Ob das gewollt ist, muss David entscheiden.
 - **Fabrik-Eintritte allgemein (erledigt 18.12.):** Neue Firmen starten so gross wie die Marktlücke (5 % der Branchen- bzw. Stufenverkäufe, mindestens 5 % der Vorlage; erzwungene Eintritte mindestens die Lücke) statt als halbe Kopie einer grossen Firma. Das Startkapital deckt 6 Monate der eigenen Kosten (`founding_size_share`, `min_entry_scale`, `start_cash_months`). 50 Jahre, Seeds 0/1/2: Fabrik-Konkurse in den ersten 4 Jahren 6/1/0 → 0/0/0, Fabrik-Konkurse total 12/3/2 → 3/2/1, Fabrik-Eintritte 17/8/7 → 8/12/4. Neue Läden werden dadurch sehr klein (Kapazität 1–3 im Feld `capacity`); ob das in der Praxis sinnvoll ist, ist ungeprüft.
 - **Systemgewinn:** Nach der Eintrittsgrösse vom 18.12. 330/406/328 Mrd (vorher 256/266/225), nach dem Kartell-Fix 273/337/264 Mrd. Die Läufe weichen ab Jahr 4–6 ab; danach sind Kundenpreise und Fabrik-Konzentration (HHI) meist etwas tiefer. Die Schwankung von Änderung zu Änderung ist gross. Wohl vor allem weniger Konkurse und weniger Kapital in Fehlgründungen; nicht im Detail geprüft.

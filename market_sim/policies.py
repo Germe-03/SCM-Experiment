@@ -199,10 +199,17 @@ class FirmPolicy:
         long_demand = seen if long_demand is None else 0.996 * long_demand + 0.004 * seen
         self._long_demand = long_demand
         demand = max(1.0, seen, 0.8 * long_demand)
-        target = round(strategy.target_safety_stock_days * demand)
+        target = round((strategy.target_safety_stock_days + obs.extra_lead_days) * demand)
         # P1 fix: on_order includes both in-transit and supplier-queued units.
         position = obs.inventory + obs.on_order - obs.backlog
         raw_order = max(0, target - position)
+        if obs.category_position is not None and obs.category_share:
+            # Too much beer does not replace missing water: only the gaps per category count.
+            level = target + obs.backlog
+            gaps = sum(max(0.0, share * level - obs.category_position.get(category, 0))
+                       for category, share in obs.category_share.items())
+            unassigned = obs.inventory + obs.on_order - sum(obs.category_position.values())
+            raw_order = max(0, round(gaps) - max(0, unassigned))
         # P1 fix: cap pathological spikes. Since orders are nonnegative and the
         # cap bounds every tick, their tick-to-tick increase is bounded by cap too.
         cap = round(config.policy.max_order_demand_multiple * demand)

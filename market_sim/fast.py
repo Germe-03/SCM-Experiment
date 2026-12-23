@@ -27,7 +27,7 @@ def _load():
         lib.mk_scores.restype = None
         lib.mk_round.argtypes = [_SIZE] * 4 + [ctypes.c_int32, ctypes.c_double] + [_POINTER] * 10
         lib.mk_round.restype = _SIZE
-        lib.mk_split.argtypes = [_SIZE] * 5 + [_POINTER] * 12
+        lib.mk_split.argtypes = [_SIZE] * 5 + [_POINTER] * 11
         lib.mk_split.restype = None
     except (OSError, AttributeError):
         return None
@@ -88,8 +88,6 @@ def serve_group(book, env, pairs, profiles, class_profile, demand, trend, aware,
 
     stats = [book.class_stats[n] for n in names]
     profile = array("I", class_profile.values())
-    by_name = {n: i for i, n in enumerate(sorted(names))}
-    class_rank = array("I", [by_name[n] for n in names])
     unmet = array("q", [demand[n] for n in names])
     bought, spend = array("q", [x.bought for x in stats]), array("d", [x.spend for x in stats])
     cat_units, brand_units = _zeros("q", n_classes * n_cats), _zeros("q", n_classes * n_brands)
@@ -105,12 +103,14 @@ def serve_group(book, env, pairs, profiles, class_profile, demand, trend, aware,
         per_pair = {keys[p]: u for p, u in zip(order[:count], units[:count])}
         if round_index == 0:
             book._note_wanted(per_pair, requested)
-        served = {k: u for k, u in book._serve(env, per_pair, capacity, sold, pairs).items() if u}
-        if served:
-            index, amount = array("I", [position[k] for k in served]), array("q", served.values())
-            lib.mk_split(n_pairs, n_classes, n_brands, n_cats, len(served), _at(index), _at(amount), _at(wants),
-                         _at(class_rank), _at(price), _at(cat), _at(brand), _at(unmet), _at(bought), _at(spend),
+        available = book._available(env, per_pair, capacity, sold)
+        if available:
+            index, amount = array("I", [position[k] for k in available]), array("q", available.values())
+            # Afterwards ``amount`` holds the units that found a buyer.
+            lib.mk_split(n_pairs, n_classes, n_brands, n_cats, len(available), _at(index), _at(amount), _at(wants),
+                         _at(price), _at(cat), _at(brand), _at(unmet), _at(bought), _at(spend),
                          _at(cat_units), _at(brand_units))
+            book._book_sales(env, {k: u for k, u in zip(available, amount) if u}, sold, pairs)
         for i, (firm_id, brand_id) in enumerate(keys):
             if alive[i] and not (env.runtimes[firm_id].stock.get(brand_id, 0) > 0 and sold[firm_id] < capacity[firm_id]):
                 alive[i] = 0

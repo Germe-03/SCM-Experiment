@@ -17,6 +17,9 @@ market_entry:
   start_cash_fraction: 0.5
   start_capacity_fraction: 0.5
   founding_size_share: 0.05  # Zielkapazitaet als Anteil am Jahresabsatz pro Tag.
+  # Fehlt einer Stufe so viel Kapazität (Anteil des Bedarfs), kommt sofort eine Firma bis zu dieser Grösse (Vielfaches der Vorlage).
+  severe_shortage_ratio: 0.9
+  severe_entry_scale: 3.0
   min_entry_scale: 0.05  # Mindestanteil der Vorlagengroesse, bis zur Eintrittsobergrenze.
   start_cash_months: 6.0  # Betriebskostenreserve in Monaten.
   start_reputation: [0.40, 0.50]
@@ -407,6 +410,10 @@ policy:
   concentration: 12.0
   # Multiplier for the factor named by each firm's supplier priority.
   supplier_priority_boost: 50.0
+  # Firms order what is missing per drink category; suppliers do not fill a gap with other drinks.
+  order_by_category: true
+  # A supplier takes new orders for at most this many days of its capacity; the rest goes to the next best.
+  supplier_max_wait_days: 3.0
 
 # Adaptive strategy: small deterministic year-to-year learning steps.
 adaptive_strategy:
@@ -536,6 +543,13 @@ geography:
   # The whole stage must be this busy before anyone builds.
   stage_utilization_min: 0.85
   expand_fraction: 0.20
+  # Losses and little use for two years: close up to a quarter of the capacity (staff, machines, fixed cost).
+  shrink_utilization: 0.55
+  shrink_target: 0.70
+  shrink_step: 0.25
+  shrink_after_years: 2
+  # Whoever served less than this share of its orders lacked goods, not customers, and keeps its capacity.
+  shrink_min_service: 0.90
   cash_cover: 2.0
   site_fraction: 0.30
   site_coverage_gap: 0.70

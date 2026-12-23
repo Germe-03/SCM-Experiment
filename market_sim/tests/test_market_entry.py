@@ -285,3 +285,31 @@ def test_entry_zero_template_capacity_is_safe():
 def test_entry_size_and_cash_config_bounds(field, value):
     with pytest.raises(ValueError):
         MarketEntryConfig(**{field: value})
+
+
+def _collapsed_wholesale(severe_scale):
+    """All wholesalers but one are gone; the stage recently saw a failure."""
+    runner, _ = build_runner(days_per_year=5)
+    cfg = runner.config.market_entry
+    cfg.severe_entry_scale = severe_scale
+    cfg.founding_probability = {}
+    cfg.base_probability = cfg.max_probability = 0.0
+    state = runner.start()
+    runner.run_year(state)
+    firms = runner.network.firms_in("wholesaler")
+    for firm in firms[1:]:
+        runner.env.runtimes[firm.id].active = False
+    runner._last_failure[("wholesaler", "")] = state.year
+    before = {f.id for f in runner._firms()}
+    runner._enter_market(state)
+    entered = [f for f in runner.network.firms_in("wholesaler") if f.id not in before]
+    return runner, firms[0], entered
+
+
+def test_severe_shortage_brings_a_big_newcomer_despite_a_recent_failure():
+    runner, old, entered = _collapsed_wholesale(3.0)
+    assert len(entered) == 1
+    size = runner.env._base_capacity(entered[0]) / runner.env._base_capacity(old)
+    assert 1.5 < size <= 3.1
+    _, old, entered = _collapsed_wholesale(1.0)
+    assert runner.env._base_capacity(entered[0]) <= 1.1 * runner.env._base_capacity(old)

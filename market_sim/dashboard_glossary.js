@@ -1,7 +1,7 @@
 var GLOSSARY=[
   {key:'hhi',term:'HHI',match:['HHI'],text:'Konzentrationsmass: die Summe der quadrierten Marktanteile aller Firmen einer Stufe, von 0 (viele kleine) bis 1 (ein Monopol). Beim Detailhandel zählt die Gastronomie nicht mit.'},
   {key:'bullwhip',term:'Bullwhip',match:['Bullwhip','Peitscheneffekt'],text:'Wie viel stärker die Bestellungen einer Stufe schwanken als die Nachfrage der Kundschaft, beides im Verhältnis zur Durchschnittsmenge. 1 heisst keine Verstärkung.'},
-  {key:'service',term:'Lieferquote / Service-Level',match:['Lieferquote','Service-Level','Servicegrad','Service Level'],text:'Anteil der nachgefragten Menge, der tatsächlich geliefert wurde. 100 % heisst, es gab keine verlorenen Verkäufe.'},
+  {key:'service',term:'Lieferquote / Service-Level',match:['Lieferquote','Service-Level','Servicegrad','Service Level'],text:'Anteil der nachgefragten Menge, der tatsächlich geliefert wurde. 100 % heisst, es gab keine verlorenen Verkäufe. Beim ganzen Markt zählt nur, was niemand liefern konnte; bei einem Laden auch Kunden, die danach anderswo kauften.'},
   {key:'equity',term:'Eigenkapitalquote',match:['Eigenkapitalquote','EK-Quote'],text:'Eigenkapital geteilt durch die Bilanzsumme. Je höher, desto weniger ist die Firma oder Bank auf fremdes Geld angewiesen.'},
   {key:'gap',term:'Konjunkturlücke',match:['Konjunkturlücke'],text:'Modellindikator: geglättete Abweichung der Nachfrage von der erwarteten Nachfrage. Positiv heisst überhitzt, negativ schwach; sie ist kein BIP.'},
   {key:'rate',term:'Leitzins',match:['Leitzins','SNB-Leitzins'],text:'Zinssatz der Nationalbank, einmal jährlich aus Teuerung und Konjunkturlücke festgelegt. Bankkredite kosten den Leitzins plus Marge und Risikozuschlag.'},

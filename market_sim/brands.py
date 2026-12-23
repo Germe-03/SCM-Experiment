@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, field
-from math import floor, pi, sin
+from math import ceil, floor, pi, sin
 from typing import TYPE_CHECKING
 
 from market_sim import fast
@@ -55,6 +55,45 @@ def largest_remainder(total: int, weights: dict) -> dict:
         ranking.sort()
         for _, key in ranking[:remaining]:
             result[key] += 1
+    return result
+
+
+def share_among_classes(available: dict, wants: dict, totals: dict, unmet: dict) -> dict[object, dict]:
+    """Whole units per (store, brand) and class; reduces ``unmet`` and returns only units somebody buys.
+
+    Most shelves sell one or two units a day to dozens of classes. Every class keeps the fraction it did
+    not get as credit for the next shelf, so small classes also receive what they ask for on average.
+    Same steps as ``mk_split`` in market_sim/rust.
+    """
+    credit: dict = {}
+    result: dict[object, dict] = {}
+    for key, units in available.items():
+        scale = units / totals[key]
+        takers = [(name, want) for name, want in wants[key].items() if want > 0]
+        got: dict = {}
+        left = units
+        for name, want in takers:
+            credit[name] = credit.get(name, 0.0) + want * scale
+        for name, _ in takers:
+            whole = min(floor(credit[name]), unmet[name], left)
+            if whole > 0:
+                got[name] = whole
+                credit[name] -= whole
+                unmet[name] -= whole
+                left -= whole
+        while left:
+            best = None
+            for name, _ in takers:
+                if unmet[name] > 0 and (best is None or credit[name] > credit[best]):
+                    best = name
+            if best is None:
+                break
+            got[best] = got.get(best, 0) + 1
+            credit[best] -= 1
+            unmet[best] -= 1
+            left -= 1
+        if got:
+            result[key] = {name: got[name] for name, _ in takers if name in got}
     return result
 
 
@@ -352,8 +391,22 @@ class BrandBook:
         bw = self.cat_cfg.bias_weight
         return {c: (1 - bw) * own.get(c, 0.0) + bw * bias.get(c, 0.0) for c in self.base_share}
 
-    def take_for(self, customer: Firm | None, stock: dict[str, int], quantity: int) -> dict[str, int]:
-        """Ship from a mixed stock; the customer's category mix decides what it gets."""
+    def fitting_units(self, stock: dict[str, int], gaps: dict[str, float]) -> int:
+        """Units of a stock that fill a customer's gaps per category."""
+        in_stock: dict[str, int] = {}
+        for b, units in stock.items():
+            if units > 0:
+                c = self.brands[b].category
+                in_stock[c] = in_stock.get(c, 0) + units
+        return sum(min(units, ceil(gaps.get(c, 0.0))) for c, units in in_stock.items())
+
+    def take_for(self, customer: Firm | None, stock: dict[str, int], quantity: int,
+                 gaps: dict[str, float] | None = None) -> dict[str, int]:
+        """Ship from a mixed stock; the customer's category mix decides what it gets.
+
+        With ``gaps`` (what the customer lacks per category) no category gets more than its gap;
+        ``quantity`` must then not exceed ``fitting_units``.
+        """
         if quantity <= 0 or len(stock) <= 1 or not self.categories_on or customer is None:
             return take_from_stock(stock, quantity)
         plan = self.player_brand_plan(customer.id)
@@ -390,8 +443,10 @@ class BrandBook:
                     stocks[c] = {b: units}
         if len(by_cat) == 1 and not parcel:
             return take_from_stock(stock, quantity)
+        if gaps is not None:
+            by_cat = {c: min(units, ceil(gaps.get(c, 0.0))) for c, units in by_cat.items()}
         total = sum(by_cat.values())
-        if quantity >= total:
+        if quantity >= total and gaps is None:
             # Everything leaves, no split needed.
             for shelf in stocks.values():
                 for b, units in shelf.items():
@@ -400,7 +455,7 @@ class BrandBook:
             return parcel
         remaining = quantity
         alloc = {c: 0 for c in by_cat}
-        weights = self.customer_weights(customer)
+        weights = gaps if gaps is not None else self.customer_weights(customer)
         while remaining > 0:
             open_cats = {c: max(1e-6, weights.get(c, 0.0)) for c in by_cat if alloc[c] < by_cat[c]}
             if not open_cats:
@@ -749,21 +804,18 @@ class BrandBook:
             per_pair = largest_remainder(round(sum(pair_float.values())), pair_float)
             if round_index == 0:
                 self._note_wanted(per_pair, requested)
-            served = self._serve(env, per_pair, capacity, sold, pairs)
-            for key, units in served.items():
-                if not units:
-                    continue
-                for name, got in largest_remainder(units, wants[key]).items():
-                    if got and unmet[name]:
-                        got = min(got, unmet[name])
-                        unmet[name] -= got
-                        stats = self.class_stats[name]
-                        brand_id = key[1]
-                        category = self.brands[brand_id].category
-                        stats.category_units[category] = stats.category_units.get(category, 0) + got
-                        stats.brand_units[brand_id] = stats.brand_units.get(brand_id, 0) + got
-                        self.class_stats[name].bought += got
-                        self.class_stats[name].spend += got * pairs[key][6]
+            available = self._available(env, per_pair, capacity, sold)
+            buyers = share_among_classes(available, wants, pair_float, unmet)
+            self._book_sales(env, {key: sum(takers.values()) for key, takers in buyers.items()}, sold, pairs)
+            for key, takers in buyers.items():
+                brand_id = key[1]
+                category = self.brands[brand_id].category
+                for name, got in takers.items():
+                    stats = self.class_stats[name]
+                    stats.category_units[category] = stats.category_units.get(category, 0) + got
+                    stats.brand_units[brand_id] = stats.brand_units.get(brand_id, 0) + got
+                    stats.bought += got
+                    stats.spend += got * pairs[key][6]
             pairs = {key: value for key, value in pairs.items()
                      if env.runtimes[key[0]].stock.get(key[1], 0) > 0 and sold[key[0]] < capacity[key[0]]}
             if not pairs or not any(unmet.values()):
@@ -797,9 +849,9 @@ class BrandBook:
             self.retail_weight[firm_id] = {c: (1 - alpha) * old.get(c, 0.0) + alpha * wanted.get(c, 0.0) / subtotal
                                            for c in self.base_share}
 
-    def _serve(self, env, per_pair, capacity, sold, pairs) -> dict[tuple[str, str], int]:
-        """Book sales limited by brand stock and remaining retailer capacity."""
-        served: dict[tuple[str, str], int] = {}
+    def _available(self, env, per_pair, capacity, sold) -> dict[tuple[str, str], int]:
+        """Units the stores can hand out, limited by brand stock and remaining retailer capacity."""
+        available: dict[tuple[str, str], int] = {}
         by_retailer: dict[str, dict[tuple[str, str], int]] = {}
         for key, units in per_pair.items():
             if not units:
@@ -811,12 +863,19 @@ class BrandBook:
             room = max(0, capacity[firm_id] - sold[firm_id])
             if sum(limited.values()) > room:
                 limited = largest_remainder(room, limited)
+            available.update((key, units) for key, units in limited.items() if units)
+        return available
+
+    def _book_sales(self, env, sales, sold, pairs) -> None:
+        """Take the units bought from the shelves and book revenue and handling."""
+        by_retailer: dict[str, dict[tuple[str, str], int]] = {}
+        for key, units in sales.items():
+            by_retailer.setdefault(key[0], {})[key] = units
+        for firm_id, items in by_retailer.items():
             runtime: FirmRuntime = env.runtimes[firm_id]
             store = env.network.firm(firm_id)
             restaurant = store.channel == "restaurant" and self.config.restaurants.enabled
-            for key, units in limited.items():
-                if not units:
-                    continue
+            for key, units in items.items():
                 brand = self.brands[key[1]]
                 price = pairs[key][6]
                 runtime.stock[key[1]] -= units
@@ -836,5 +895,3 @@ class BrandBook:
                 self.channel_revenue[channel] += value
                 self.brand_units[key[1]] = self.brand_units.get(key[1], 0) + units
                 self.brand_revenue[key[1]] = self.brand_revenue.get(key[1], 0.0) + value
-                served[key] = units
-        return served

@@ -1,5 +1,7 @@
 """Phase 5: regions, transport, own fleet or service, expansion and new sites."""
 
+import dataclasses
+
 import pytest
 
 from market_sim.run import build_runner
@@ -79,3 +81,40 @@ def test_entrants_settle_where_their_stage_is_thinnest():
     for f in runner.network.firms_in("wholesaler"):
         load[f.region] += 1
     assert load[region] == min(load.values())
+
+
+def _idle_years(runner, state, firm, **changes):
+    values = {"profit": -1.0, "capacity_utilization": 0.4, "service_level": 1.0, **changes}
+    year = {firm.id: dataclasses.replace(state.summaries[-1][firm.id], **values)}
+    state.summaries[-2:] = [year, year]
+
+
+def test_idle_firm_closes_capacity_only_when_orders_are_missing():
+    runner, state = _runner()
+    geo, env = runner.env.geography, runner.env
+    runner.run_year(state)
+    state.summaries.append(state.summaries[-1])
+    firm = runner.network.firm("wholesaler_01")
+    last = state.summaries[-1]
+    for spared in ({"service_level": 0.5}, {"profit": 1.0}, {"capacity_utilization": 0.8}):
+        state.summaries[-2:] = [last, last]
+        _idle_years(runner, state, firm, **spared)
+        assert not geo._shrink(runner, firm, state, 10)
+    state.summaries[-2:] = [last, last]
+    _idle_years(runner, state, firm)
+    before, cost, staff = env._base_capacity(firm), env._daily_fixed_cost(firm), firm.employees
+    assert geo._shrink(runner, firm, state, 10)
+    assert before * 0.7 < env._base_capacity(firm) < before * 0.8  # at most a quarter a year
+    assert env._daily_fixed_cost(firm) < cost and firm.employees < staff
+    assert env.runtimes[firm.id].employees == firm.employees
+    assert state.events[-1]["event"] == "capacity_reduced"
+
+
+def test_fixed_costs_and_capacity_count_the_same_size():
+    runner, _ = _runner()
+    env, firm = runner.env, runner.network.firm("factory_01")
+    size, cost = env._base_capacity(firm), env._daily_fixed_cost(firm)
+    firm.capacity = size + 10
+    per_unit = runner.config.fixed_costs.per_capacity_unit_per_day["factory"]
+    assert env._base_capacity(firm) == size + 10
+    assert env._daily_fixed_cost(firm) - cost >= 10 * per_unit - 1e-6

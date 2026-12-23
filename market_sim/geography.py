@@ -163,18 +163,21 @@ class Geography:
             self._choose_transport(runner, firm, summaries, state)
         if self.trucks is not None:
             self.trucks.finish_year_end(runner, state)
-        # Only a tight stage invests: one busy firm alone would just take share from idle rivals.
-        stage_use = {}
-        for stage in STAGES:
-            active = [f for f in runner.network.firms_in(stage) if env.runtimes[f.id].active and f.id in summaries]
-            stage_use[stage] = (sum(summaries[f.id].capacity_utilization for f in active) / len(active)
-                                if active else 0.0)
+        # Only a tight market invests: one busy firm alone would just take share from idle rivals.
+        # Producers compete within their category; full springs do not wait for idle breweries.
+        use: dict[tuple, list[float]] = {}
+        for firm in runner._firms():
+            if env.runtimes[firm.id].active and firm.id in summaries:
+                use.setdefault(self._market(firm), []).append(summaries[firm.id].capacity_utilization)
+        market_use = {market: sum(values) / len(values) for market, values in use.items()}
         for firm in runner._firms():
             runtime = env.runtimes[firm.id]
             if not runtime.active or firm.id not in summaries:
                 continue
             self._player_orders(runner, firm, summaries[firm.id], state, days)
-            if stage_use[firm.stage] < cfg.stage_utilization_min:
+            if self._shrink(runner, firm, state, days):
+                continue
+            if market_use[self._market(firm)] < cfg.stage_utilization_min:
                 continue
             self._invest(runner, firm, summaries[firm.id], state, days)
         self.depreciation = {k: [d for d in v if d[1] >= env.period] for k, v in self.depreciation.items()}
@@ -241,6 +244,38 @@ class Geography:
                 units = max(1, round(env._effective_capacity(firm.id) * self.cfg.site_fraction))
                 self._start(env, firm, "site", (region, units), units * unit_cost, days, state)
             choice.site_order = None
+
+    @staticmethod
+    def _market(firm) -> tuple:
+        return firm.stage, firm.category if firm.stage == "factory" else None
+
+    def _shrink(self, runner, firm, state, days) -> bool:
+        """Close idle capacity after loss-making years with little use; saves wages and fixed costs.
+
+        Only missing orders count: whoever could not serve its customers lacked goods, not work.
+        """
+        cfg = self.cfg
+        if firm.id in getattr(runner, "player_choices", {}) or any(p[1] == firm.id for p in self.projects):
+            return False
+        last = [year.get(firm.id) for year in state.summaries[-cfg.shrink_after_years:]]
+        if len(last) < cfg.shrink_after_years or any(
+                s is None or s.profit >= 0 or s.capacity_utilization >= cfg.shrink_utilization
+                or s.service_level < cfg.shrink_min_service for s in last):
+            return False
+        keep = max(1 - cfg.shrink_step, last[-1].capacity_utilization / cfg.shrink_target)
+        env = runner.env
+        before = env._base_capacity(firm)
+        firm.capacity = max(1, round(firm.capacity * keep))
+        firm.machine_capacity = round(firm.machine_capacity * keep)
+        firm.employees = max(min(firm.employees, runner.config.workforce.min_employees), round(firm.employees * keep))
+        env.runtimes[firm.id].employees = firm.employees
+        closed = before - env._base_capacity(firm)
+        if closed <= 0:
+            return False
+        state.events.append({"year": state.year, "day": days, "firm": firm.id, "event": "capacity_reduced",
+                             "details": f"{closed} von {before} Kapazität stillgelegt, "
+                                        f"Auslastung {last[-1].capacity_utilization * 100:.0f} %"})
+        return True
 
     def _invest(self, runner, firm, summary, state, days) -> None:
         cfg = self.cfg

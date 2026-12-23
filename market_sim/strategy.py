@@ -61,3 +61,8 @@ class FirmObservation(StrategyModel):
     day_of_year: int = Field(ge=0)
     quality_level: float = Field(ge=0, le=1)
     on_order: int = Field(default=0, ge=0)
+    # Days a delivery takes beyond the usual lead time (imports).
+    extra_lead_days: int = Field(default=0, ge=0)
+    # Stock and known deliveries per category, and the wanted share of each category (sum 1).
+    category_position: dict[str, int] | None = None
+    category_share: dict[str, float] | None = None

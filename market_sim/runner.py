@@ -601,6 +601,7 @@ class SimulationRunner:
         retailer_lost = {firm.id: 0 for firm in self._firms()}
         retailer_served = {firm.id: 0 for firm in self._firms()}
         demand_series: list[float] = []
+        unserved = 0  # units nobody could deliver; a second choice in another store is no loss
         expected_demand = 0.0
         order_series = {stage: [] for stage in STAGES}
         daily_quality = {firm.id: [] for firm in self._firms()}
@@ -656,6 +657,9 @@ class SimulationRunner:
                     recent_sales=self._moving_average(recent_sales[firm.id], 0.0),
                     cash=runtime.cash, day_of_year=day,
                     quality_level=runtime.quality_level,
+                    extra_lead_days=max(0, len(runtime.incoming_shipments)
+                                        - self.config.logistics.default_lead_time_days),
+                    **self.env.category_view(firm),
                 )
                 decisions[firm.id] = self.policies[firm.id].decide_daily(
                     firm, obs, self.strategies[firm.id], self.config
@@ -682,6 +686,7 @@ class SimulationRunner:
             if self.stock_market is not None:
                 self.stock_market.daily(self, state, year + 1, day, global_day)
             demand_series.append(total_demand)
+            unserved += info["lost_sales"]
             for stage in STAGES[:-1]:
                 order_series[stage].append(sum(
                     sum(info["split_orders"].get(f.id, {}).values())
@@ -740,7 +745,7 @@ class SimulationRunner:
         reports, kpis = self._build_reports(
             year + 1, summaries[-1], price_totals, retailer_served,
             retailer_lost, stockout_days, utilization, daily_turnover,
-            daily_quality, ordered_edges, shipped_edges, demand_series,
+            daily_quality, ordered_edges, shipped_edges, demand_series, unserved,
             order_series,
             b2b_received, b2b_shipped, daily_prices,
         )
@@ -1042,10 +1047,11 @@ class SimulationRunner:
                 last = self._last_failure.get((stage, category))
                 return last is not None and state.year - last < cfg.forced_entry_cooldown_years
 
+            severe = stage_capacity < cfg.severe_shortage_ratio * needed
             if (cfg.shortage_capacity_ratio and stage_capacity < cfg.shortage_capacity_ratio * needed
-                    and not cooling("")):
-                # A starved stage permits a newcomer up to full template size.
-                probability, capacity_share, forced = 1.0, 1.0, True
+                    and (severe or not cooling(""))):
+                # A starved stage permits a newcomer up to full template size, a severe gap a bigger one.
+                probability, capacity_share, forced = 1.0, cfg.severe_entry_scale if severe else 1.0, True
             book = self.env.brand_book
             short: list[str] = []
             stats = {}
@@ -1109,7 +1115,7 @@ class SimulationRunner:
                 has_history = any(len(self.env.runtimes[f.id].shipment_history) >= days for f in peers)
                 entry_need = guests if want_restaurant else needed
                 shortage_ratio = max(1.0, cfg.shortage_capacity_ratio) if want_restaurant else cfg.shortage_capacity_ratio
-            scale = capacity_share
+            scale = min(1.0, capacity_share)
             template_capacity = self.env._effective_capacity(template.id)
             if has_history and template_capacity > 0:
                 target = cfg.founding_size_share * peer_sales
@@ -1203,7 +1209,7 @@ class SimulationRunner:
 
     def _build_reports(
         self, year, summaries, prices, served, lost, stockouts, utilization,
-        turnover, qualities, ordered_edges, shipped_edges, demand_series,
+        turnover, qualities, ordered_edges, shipped_edges, demand_series, unserved,
         order_series,
         b2b_received, b2b_shipped,
         daily_prices,
@@ -1274,7 +1280,7 @@ class SimulationRunner:
                 supplier_reliability=supplier_reliability, main_problems=problems,
             )
         total_served = sum(served.values())
-        total_lost = sum(lost.values())
+        total_lost = unserved
         customer_revenue = sum(
             summaries[firm.id].revenue for firm in self.network.firms_in("retailer")
         )

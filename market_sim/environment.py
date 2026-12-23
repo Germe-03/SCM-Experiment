@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from math import exp, log as log_of
+from math import exp, floor, log as log_of
 import random
 
 from market_sim.config import MarketConfig, load_market_config
@@ -471,6 +471,7 @@ class MarketEnvironment:
 
         # 4. Fulfill independently per supplier, proportionally across customers.
         shipped_this_period: dict[str, dict[str, int]] = {}
+        positions: dict[str, dict[str, int]] = {}  # per customer, updated with every parcel
         firms = {f.id: f for stage in self.network.stages for f in stage.firms}
         for supplier_id in sorted(self.runtimes):
             runtime = self.runtimes[supplier_id]
@@ -516,6 +517,17 @@ class MarketEnvironment:
             shipped_this_period[supplier_id] = allocations
             for downstream_id, quantity in allocations.items():
                 if downstream_id in self.runtimes:
+                    gaps = None
+                    if (quantity and supplier_id not in self.player_choices
+                            and self.network.firm(supplier_id).stage != STAGES[-1]
+                            and self._orders_by_category(firms[downstream_id])):
+                        # A mixed supplier ships what the customer lacks; the rest stays on order.
+                        if downstream_id not in positions:
+                            positions[downstream_id] = self.category_position(firms[downstream_id])
+                        gaps = self.category_gaps(firms[downstream_id], positions[downstream_id],
+                                                  requested[downstream_id])
+                        quantity = min(quantity, self.brand_book.fitting_units(runtime.stock, gaps))
+                        allocations[downstream_id] = quantity
                     if not quantity:
                         self._book_delivery(downstream_id, supplier_id)
                         continue
@@ -531,11 +543,11 @@ class MarketEnvironment:
                         def cost(units):
                             if not self.brand_book.categories_on:
                                 return self._trade_value(units, price)
-                            parcel = self.brand_book.take_for(customer, dict(runtime.stock), units)
+                            parcel = self.brand_book.take_for(customer, dict(runtime.stock), units, gaps)
                             return self._trade_value(1, self.brand_book.parcel_value(parcel, price))
                         if self.brand_book.categories_on:
                             # Usually the budget suffices and exactly this parcel leaves below.
-                            packed = self.brand_book.take_for(customer, dict(runtime.stock), quantity)
+                            packed = self.brand_book.take_for(customer, dict(runtime.stock), quantity, gaps)
                             full_cost = self._trade_value(1, self.brand_book.parcel_value(packed, price))
                         else:
                             full_cost = cost(quantity)
@@ -567,11 +579,14 @@ class MarketEnvironment:
                     delay = 0
                     if quantity:
                         if packed is None:
-                            parcel = self.brand_book.take_for(customer, runtime.stock, quantity)
+                            parcel = self.brand_book.take_for(customer, runtime.stock, quantity, gaps)
                         else:
                             parcel = packed
                             for brand_id, units in parcel.items():
                                 runtime.stock[brand_id] -= units
+                        if gaps is not None:
+                            for brand_id, units in parcel.items():
+                                positions[downstream_id][self.brand_book.brands[brand_id].category] += units
                         if self.geography is not None:
                             destroyed = self.geography.ship(self, supplier, customer, parcel)
                             if destroyed:
@@ -1029,6 +1044,34 @@ class MarketEnvironment:
                 raw = {name: (1.0 if name == rule else 0.1) for name in type(weights).model_fields}
                 total = sum(raw.values())
                 weights = type(weights)(**{name: value / total for name, value in raw.items()})
+        wait = self.config.policy.supplier_max_wait_days
+        if wait is not None and choice is None and quantity and len(candidates) > 1:
+            return self._split_by_room(firm, candidates, quantity, weights, wait)
+        return self._split_by_score(firm, candidates, quantity, weights)
+
+    def _split_by_room(self, firm: Firm, candidates: list[Firm], quantity: int, weights,
+                       wait: float) -> dict[str, int]:
+        """The best suppliers get the order until their queue is full; the rest goes to the next best."""
+        room = {}
+        for candidate in candidates:
+            runtime = self.runtimes[candidate.id]
+            queued = runtime.backlog + sum(sum(day.values()) for day in runtime.incoming_orders)
+            room[candidate.id] = max(0, floor(wait * max(1, self._effective_capacity(candidate.id))) - queued)
+        result = dict.fromkeys(sorted(room), 0)
+        rest, free = quantity, [c for c in candidates if room[c.id] > 0]
+        while rest and free:
+            for supplier_id, units in self._split_by_score(firm, free, rest, weights).items():
+                taken = min(units, room[supplier_id])
+                result[supplier_id] += taken
+                room[supplier_id] -= taken
+                rest -= taken
+            free = [c for c in free if room[c.id] > 0]
+        if rest:  # everybody is booked out: wait at the preferred suppliers
+            for supplier_id, units in self._split_by_score(firm, candidates, rest, weights).items():
+                result[supplier_id] += units
+        return result
+
+    def _split_by_score(self, firm: Firm, candidates: list[Firm], quantity: int, weights) -> dict[str, int]:
         if len(candidates) == 1:
             return {candidates[0].id: quantity}
         if not quantity:
@@ -1061,6 +1104,49 @@ class MarketEnvironment:
                 result[brand.category] = result.get(brand.category, 0) + units
         return result
 
+    def _orders_by_category(self, firm: Firm) -> bool:
+        """Traders order per category; a player decides about the own mix."""
+        return (self.config.policy.order_by_category and self.brand_book.categories_on
+                and self.banking is not None and firm.stage != STAGES[-1] and firm.stage in STAGES
+                and firm.id not in self.player_choices)
+
+    def category_position(self, firm: Firm) -> dict[str, int]:
+        """Units per category in stock, under way and, for distributors, ordered from the producers."""
+        runtime = self.runtimes[firm.id]
+        brands = self.brand_book.brands
+        position = dict.fromkeys(self.brand_book.base_share, 0)
+        for parcel in (runtime.stock, *runtime.incoming_brands):
+            for brand_id, units in parcel.items():
+                if units:
+                    position[brands[brand_id].category] += units
+        if firm.stage == "distributor":
+            for producer in self.network.firms_in(STAGES[-1]):
+                supplier = self.runtimes[producer.id]
+                open_units = supplier.backlog_by_downstream.get(firm.id, 0)
+                for queue in supplier.incoming_orders:
+                    open_units += queue.get(firm.id, 0)
+                position[producer.category] += open_units
+        return position
+
+    def category_view(self, firm: Firm) -> dict:
+        """The category fields of a firm's daily observation (empty when it orders one total)."""
+        if not self._orders_by_category(firm):
+            return {}
+        weights = self.brand_book.customer_weights(firm)
+        total = sum(weights.values())
+        if total <= 0:
+            return {}
+        return {"category_position": self.category_position(firm),
+                "category_share": {category: weight / total for category, weight in weights.items()}}
+
+    def category_gaps(self, firm: Firm, position: dict[str, int], quantity: int) -> dict[str, float]:
+        """What the firm lacks per category once ``quantity`` more units are on the way."""
+        weights = self.brand_book.customer_weights(firm)
+        total = sum(weights.values()) or 1.0
+        level = sum(position.values()) + quantity
+        return {category: max(0.0, weight / total * level - position.get(category, 0))
+                for category, weight in weights.items()}
+
     def _split_by_category(self, firm: Firm, candidates: list[Firm], quantity: int) -> dict[str, int]:
         """Phase 4: a distributor splits its order by category and buys each from its producers."""
         book = self.brand_book
@@ -1075,6 +1161,11 @@ class MarketEnvironment:
             picked = {c: chosen[c] for c in groups if c in chosen}
             if picked:
                 weights = picked
+        elif self._orders_by_category(firm):
+            gaps = self.category_gaps(firm, self.category_position(firm), quantity)
+            gaps = {c: gaps.get(c, 0.0) for c in groups}
+            if sum(gaps.values()) > 0:
+                weights = gaps
         allocations: dict[str, int] = {}
         for category, units in largest_remainder(quantity, weights).items():
             if units:
@@ -1346,17 +1437,18 @@ class MarketEnvironment:
             "cash": runtime.cash,
         }
 
+    @staticmethod
+    def _base_capacity(firm: Firm) -> int:
+        """Units per day of staff and machines, before overtime and turnover."""
+        return max(firm.capacity, round(firm.employees * firm.productivity_per_employee) + firm.machine_capacity)
+
     def _effective_capacity(self, firm_id: str) -> int:
         firm = self.network.firm(firm_id)
         if not self.enable_workforce:
             return max(0, int(firm.capacity))
         # S7 decision: labour/machines establish base capacity; overtime raises
         # it, while current-day churn temporarily reduces productivity.
-        base = max(
-            firm.capacity,
-            round(firm.employees * firm.productivity_per_employee)
-            + firm.machine_capacity,
-        )
+        base = self._base_capacity(firm)
         overtime = 1 + self.config.workforce.overtime_capacity_coeff * firm.overtime_level
         churn = max(
             0.0,
@@ -1672,7 +1764,7 @@ class MarketEnvironment:
 
     def _daily_fixed_cost(self, firm) -> float:
         cfg = self.config.fixed_costs
-        base = max(firm.capacity, round(firm.employees * firm.productivity_per_employee)) + firm.machine_capacity
+        base = self._base_capacity(firm)
         factor = self.config.restaurants.fixed_cost_factor if (
             firm.channel == "restaurant" and self.config.restaurants.enabled) else 1.0
         factor *= self.merger_fixed_factor.get(firm.id, 1.0)
