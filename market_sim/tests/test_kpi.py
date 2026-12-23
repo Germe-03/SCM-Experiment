@@ -2,6 +2,7 @@
 
 import pytest
 
+from market_sim.brands import BrandBook
 from market_sim.config import load_market_config
 from market_sim.kpi import bullwhip_variance_ratio, herfindahl_index
 from market_sim.models import load_firms
@@ -57,6 +58,25 @@ def test_runner_emits_sane_reports_and_dynamic_reputation():
         != result.annual_reports[1][firm_id].reputation
         for firm_id in result.annual_reports[0]
     )
+
+
+def test_system_service_level_uses_retailer_sales_and_losses(monkeypatch):
+    daily_sales = []
+    fulfill = BrandBook.fulfill
+
+    def record_sales(self, env, total_demand):
+        requested, sold, lost = fulfill(self, env, total_demand)
+        daily_sales.append(sum(sold.values()))
+        return requested, sold, lost
+
+    monkeypatch.setattr(BrandBook, "fulfill", record_sales)
+    result = _run()
+    assert any(k.total_lost_sales for k in result.system_kpis)
+    for i, kpis in enumerate(result.system_kpis):
+        served = sum(daily_sales[i * 12:(i + 1) * 12])
+        lost = sum(result.annual_reports[i][f.id].lost_sales for f in result.network.firms_in("retailer"))
+        assert kpis.total_lost_sales == lost
+        assert kpis.service_level == pytest.approx(served / (served + lost))
 
 
 def test_reporting_is_deterministic_for_fixed_seed():

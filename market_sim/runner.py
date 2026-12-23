@@ -1188,21 +1188,21 @@ class SimulationRunner:
                 capacity_utilization=capacity_utilization,
                 supplier_reliability=supplier_reliability, main_problems=problems,
             )
-        total_demand = int(sum(demand_series))
         total_served = sum(served.values())
+        total_lost = sum(lost.values())
         customer_revenue = sum(
             summaries[firm.id].revenue for firm in self.network.firms_in("retailer")
         )
         kpis = SystemKPIs(
             year=year, total_profit=sum(item.profit for item in summaries.values()),
             total_backlog=sum(runtime.backlog for runtime in self.env.runtimes.values()),
-            total_lost_sales=sum(lost.values()),
+            total_lost_sales=total_lost,
             average_customer_price=customer_revenue / total_served if total_served else 0.0,
             average_quality=sum(report.average_quality for report in reports.values()) / len(reports),
             market_concentration=herfindahl_index(
                 [s for f, s in retailer_shares.items() if self.network.firm(f).channel != "restaurant"]),
             bullwhip_ratio=bullwhip_variance_ratio(factory_order_series, demand_series),
-            service_level=service_level(total_served, total_demand),
+            service_level=service_level(total_served, total_served + total_lost),
         )
         kpis = kpis.model_copy(update={f"hhi_{stage}": herfindahl_index(
             [reports[f.id].market_share for f in self.network.firms_in(stage)])
