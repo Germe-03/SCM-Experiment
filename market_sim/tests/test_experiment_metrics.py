@@ -15,10 +15,11 @@ def test_group_vehicle_events():
     def row(kind, details):
         return dict(year=1, day=365, firm="A", event=kind, details=details)
 
-    pair = [row("loan_granted", "Kredit"), row("truck_bought", "Lastwagen")]
+    pair = [row("loan_granted", "Kredit"), row("truck_bought", "Lastwagen"), row("lease_ended", "Leasing")]
     events = pair + [row("truck_bought", "Occasion")] + [e.copy() for e in pair]
     _group_vehicle_events(events, 0)
     assert events == [row("loan_granted", "2 × Kredit"), row("truck_bought", "2 × Lastwagen"),
+                      row("lease_ended", "2 × Leasing"),
                       row("truck_bought", "Occasion")]
 
 

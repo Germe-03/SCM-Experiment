@@ -108,7 +108,8 @@ def _group_vehicle_events(events, start):
     counts = {}
     rows = []
     for row in events[start:]:
-        if row["event"] in ("truck_bought", "truck_repaired", "truck_scrapped", "loan_granted"):
+        if row["event"] in ("truck_bought", "truck_repaired", "truck_scrapped", "loan_granted",
+                            "lease_started", "lease_ended", "lease_transferred", "lease_default"):
             key = tuple(row[k] for k in ("year", "day", "firm", "event", "details"))
             counts[key] = counts.get(key, 0) + 1
             if key in first:
