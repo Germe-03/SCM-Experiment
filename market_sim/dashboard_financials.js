@@ -102,7 +102,7 @@ function renderStatements(){
    fsRow('Bruttomarge',pct(fsNumber(ratios.gross_margin))),
    fsRow('EBIT-Marge',pct(fsNumber(ratios.ebit_margin))),
    fsRow('Eigenkapitalquote',pct(fsNumber(ratios.equity_ratio))),
-   fsRow('Liquidität',nf(fsNumber(ratios.liquidity),2)),
+   fsRow('Liquidität (Kasse / Fremdkapital)',fsNumber(liabilities.total)>0?nf(fsNumber(ratios.liquidity),2):'keine Schulden'),
    fsRow('Eigenkapitalrendite',pct(fsNumber(ratios.roe))),
    fsSection('Kalkulation pro Flasche'),
    fsRow('Einstandspreis',calcValue(calculation.purchase_price)),

@@ -284,7 +284,7 @@ body:has(dialog[open]){overflow:hidden}
  </div>
 </section>
 <section role="tabpanel" id="tab-statements">
- <h2>Abschlüsse</h2><p class="lead">Erfolgsrechnung, Bilanz, Geldfluss und Kennzahlen je Firma und Jahr (Abschluss am Jahresende).</p>
+ <h2>Abschlüsse</h2><p class="lead">Erfolgsrechnung, Bilanz, Geldfluss und Kennzahlen je Firma und Jahr (Abschluss am Jahresende). Der Reingewinn enthält auch Lagerveränderung, Wertverlust der Lastwagen, Bussen und Steuern. Der Gewinn in den anderen Reitern ist ohne diese Posten.</p>
  <div class="filters"><label for="fs-firm">Firma: </label><select id="fs-firm"></select> <label for="fs-year">Jahr: </label><button class="btn" id="fs-prev" aria-label="Vorheriges Jahr">‹</button> <select id="fs-year"></select> <button class="btn" id="fs-next" aria-label="Nächstes Jahr">›</button> <a id="fs-back" href="#firms">Zur Firmendetailansicht</a></div>
  <div class="grid">
   <div class="card"><h3>Erfolgsrechnung</h3><div class="table-wrap"><table id="fs-income"></table></div></div>
