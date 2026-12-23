@@ -148,7 +148,9 @@ body:has(dialog[open]){overflow:hidden}
   <div class="title"><h1>Getränkemarkt Schweiz – Simulation</h1><p id="meta"></p></div>
   <div class="tools">
    <label><span class="tool-text">Zeitraum</span> <select id="from" aria-label="Erstes Jahr"></select> bis <select id="to" aria-label="Letztes Jahr"></select></label>
-   <button class="btn" id="reset-range" title="Ganzen Zeitraum zeigen">Alle Jahre</button>
+   <button class="btn" id="range-prev" title="Früherer Zeitraum" aria-label="Früherer Zeitraum">‹</button>
+   <button class="btn" id="range-next" title="Späterer Zeitraum" aria-label="Späterer Zeitraum">›</button>
+   <select id="range-quick" aria-label="Schnellwahl Zeitraum"><option value="">Schnellwahl</option><option value="all">Alle Jahre</option><option value="10">Letzte 10</option><option value="20">Letzte 20</option></select>
    <button class="btn" id="search-open" aria-haspopup="dialog" aria-controls="quick-search" aria-keyshortcuts="/ Control+k" title="Suchen (/ oder Strg+K)">⌕<span class="tool-text"> Suchen</span></button>
    <button class="btn" id="theme" aria-label="Hell oder dunkel umschalten">◐<span class="tool-text"> Darstellung</span></button>
   </div>
@@ -446,10 +448,11 @@ $('#theme').onclick=()=>{const t=document.documentElement.dataset.theme==='dark'
 // --- header --------------------------------------------------------------
 $('#meta').textContent=`${D.meta.years} Jahre · Seed ${D.meta.seed} · ${Object.keys(D.firms).length} Firmen · erstellt ${new Date(D.meta.generated_at).toLocaleString('de-CH')}`;
 for(const id of ['#from','#to'])$(id).innerHTML=years.map(y=>`<option value="${y}">Jahr ${y}</option>`).join('');
-$('#from').value=range.from;$('#to').value=range.to;
-$('#from').onchange=e=>{range.from=+e.target.value;if(range.from>range.to){range.to=range.from;$('#to').value=range.to}render()};
-$('#to').onchange=e=>{range.to=+e.target.value;if(range.to<range.from){range.from=range.to;$('#from').value=range.from}render()};
-$('#reset-range').onclick=()=>{range={from:years[0],to:years.at(-1)};$('#from').value=range.from;$('#to').value=range.to;render()};
+syncRange();
+$('#from').onchange=e=>setRange(+e.target.value,Math.max(+e.target.value,range.to));
+$('#to').onchange=e=>setRange(Math.min(+e.target.value,range.from),+e.target.value);
+$('#range-prev').onclick=()=>shiftRange(-1);$('#range-next').onclick=()=>shiftRange(1);
+$('#range-quick').onchange=e=>{const v=e.target.value;if(v)setRange(v==='all'?years[0]:Math.max(years[0],years.at(-1)-v+1),years.at(-1))};
 
 // --- tabs ----------------------------------------------------------------
 const tabs=$$('nav.tabs button');
@@ -457,23 +460,36 @@ const tabs=$$('nav.tabs button');
 // before each action, and while scrolling so native Back restores the last position.
 const viewHistory=[];let viewIndex=-1,restoringView=false,viewReady=false;
 function viewSnapshot(){return {tab:S.tab,fmFirm:S.fmFirm,cmp:[...S.cmp],flow:S.flow?{...S.flow}:null,structure:!!S.structure,structureScroll:$('#structure').scrollTop,range:{...range},scroll:window.scrollY,flowScroll:$('#flow').scrollTop}}
-function rememberView(){if(!viewReady||restoringView)return;viewHistory[viewIndex]=viewSnapshot();history.replaceState({dashboardView:viewIndex},'', '#'+S.tab)}
+function rememberView(){if(!viewReady||restoringView)return;viewHistory[viewIndex]=viewSnapshot();history.replaceState({dashboardView:viewIndex},'',viewHash())}
+// Header year range.
+function syncRange(){const first=years[0],last=years.at(-1),len=range.to-range.from+1;$('#from').value=range.from;$('#to').value=range.to;$('#range-prev').disabled=range.from<=first;$('#range-next').disabled=range.to>=last;
+ $('#range-quick').value=range.from===first&&range.to===last?'all':range.to===last&&(len===10||len===20)?String(len):''}
+function setRange(from,to){range={from,to};syncRange();render();rememberView()}
+// Moves the window by its own length; at the ends it stops and keeps the length.
+function shiftRange(dir){const len=range.to-range.from+1,from=Math.max(years[0],Math.min(years.at(-1)-len+1,range.from+dir*len));setRange(from,from+len-1)}
+// Shareable address: #tab?von=11&bis=20&firma=id, only with parts that differ from the default.
+function viewHash(){const q=[];if(range.from!==years[0])q.push('von='+range.from);if(range.to!==years.at(-1))q.push('bis='+range.to);if(S.tab==='firms'&&S.fmFirm)q.push('firma='+encodeURIComponent(S.fmFirm));return '#'+S.tab+(q.length?'?'+q.join('&'):'')}
+function readHash(){const [name,query='']=location.hash.slice(1).split('?'),p={};for(const part of query.split('&')){const [k,v='']=part.split('=');p[k]=v}
+ const year=(v,fallback)=>/^\d+$/.test(v||'')&&years.includes(+v)?+v:fallback;let from=year(p.von,years[0]),to=year(p.bis,years.at(-1));if(from>to){from=years[0];to=years.at(-1)}
+ let id='';try{id=decodeURIComponent(p.firma||'')}catch(e){}
+ const known=[D.firms,bankActors(),courierActors()].some(actors=>Object.prototype.hasOwnProperty.call(actors,id));
+ return {tab:name==='people'?'market':name,from,to,firm:known?id:null}}
 function backState(){const button=$('#view-back'),parent=$('#structure').open?$('#structure'):$('#flow').open?$('#flow'):document.body;if(button.parentElement!==parent)parent.appendChild(button);button.disabled=viewIndex<=0}
-function navigateView(change){if(restoringView){change();return}rememberView();change();if(!viewReady)return;viewHistory.splice(viewIndex+1);viewHistory.push(viewSnapshot());viewIndex=viewHistory.length-1;history.pushState({dashboardView:viewIndex},'', '#'+S.tab);backState()}
+function navigateView(change){if(restoringView){change();return}rememberView();change();if(!viewReady)return;viewHistory.splice(viewIndex+1);viewHistory.push(viewSnapshot());viewIndex=viewHistory.length-1;history.pushState({dashboardView:viewIndex},'',viewHash());backState()}
 function showTab(name,focus=false){if(name==='structure'){showTab('firms',focus);renderStructureDialog();return}if(name==='people')name='market';if(name==='transport')name='couriers';if(!tabs.some(b=>b.dataset.tab===name))name='overview';
  if(name==='statements'&&S.tab!==name)S.fsFirm=S.fsYear=null;
  S.tab=name;
  tabs.forEach(b=>{const on=b.dataset.tab===name;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;if(on)document.title=b.textContent+' · Getränkemarkt Schweiz';if(on&&focus)b.focus();if(on&&window.innerWidth<=900){const n=b.parentElement,r=b.getBoundingClientRect(),nr=n.getBoundingClientRect();n.scrollLeft+=r.left-nr.left-(nr.width-r.width)/2}});
  $$('section[role=tabpanel]').forEach(p=>p.classList.toggle('active',p.id==='tab-'+name));render()}
 function openTab(name,focus=false){navigateView(()=>{hideStructure();S.flow=null;if($('#flow').open)$('#flow').close();showTab(name,focus);window.scrollTo({top:0,behavior:'instant'})})}
-function restoreView(index){const v=viewHistory[index];if(!v)return;restoringView=true;viewIndex=index;S.fmFirm=v.fmFirm;S.cmp=[...v.cmp];store.set('cmp',S.cmp);hideStructure();range={...v.range};$('#from').value=range.from;$('#to').value=range.to;S.flow=null;if($('#flow').open)$('#flow').close();showTab(v.tab);if(v.flow)openFlow(v.flow.id,v.flow.year,v.flow.sel);if(v.structure)renderStructureDialog();backState();requestAnimationFrame(()=>{window.scrollTo({top:v.scroll,behavior:'instant'});$('#flow').scrollTop=v.flowScroll||0;$('#structure').scrollTop=v.structureScroll||0;restoringView=false})}
+function restoreView(index){const v=viewHistory[index];if(!v)return;restoringView=true;viewIndex=index;S.fmFirm=v.fmFirm;S.cmp=[...v.cmp];store.set('cmp',S.cmp);hideStructure();range={...v.range};syncRange();S.flow=null;if($('#flow').open)$('#flow').close();showTab(v.tab);if(v.flow)openFlow(v.flow.id,v.flow.year,v.flow.sel);if(v.structure)renderStructureDialog();backState();requestAnimationFrame(()=>{window.scrollTo({top:v.scroll,behavior:'instant'});$('#flow').scrollTop=v.flowScroll||0;$('#structure').scrollTop=v.structureScroll||0;restoringView=false})}
 $('#view-back').onclick=()=>{if(viewIndex>0){rememberView();history.back()}};
 window.addEventListener('scroll',()=>{if(viewReady&&!restoringView)viewHistory[viewIndex]=viewSnapshot()},{passive:true});
 $('#flow').addEventListener('scroll',()=>{if(viewReady&&!restoringView)viewHistory[viewIndex]=viewSnapshot()},{passive:true});
 tabs.forEach((b,i)=>{b.id='t-'+b.dataset.tab;b.setAttribute('aria-controls','tab-'+b.dataset.tab);b.onclick=()=>openTab(b.dataset.tab);
  b.onkeydown=e=>{const k={ArrowRight:1,ArrowLeft:-1}[e.key];if(k&&!e.altKey){e.preventDefault();openTab(tabs[(i+k+tabs.length)%tabs.length].dataset.tab,true)}}});
 window.addEventListener('popstate',e=>{if(Number.isInteger(e.state?.dashboardView)&&viewHistory[e.state.dashboardView])restoreView(e.state.dashboardView)});
-window.addEventListener('hashchange',()=>{const name=location.hash.slice(1)==='people'?'market':location.hash.slice(1);if(name===S.tab)return;rememberView();hideStructure();showTab(name);S.flow=null;if($('#flow').open)$('#flow').close();window.scrollTo({top:0,behavior:'instant'});viewHistory.splice(viewIndex+1);viewHistory.push(viewSnapshot());viewIndex=viewHistory.length-1;history.replaceState({dashboardView:viewIndex},'', '#'+S.tab);backState()});
+window.addEventListener('hashchange',()=>{if(Number.isInteger(history.state?.dashboardView)&&viewHistory[history.state.dashboardView])return;const h=readHash();if(h.tab===S.tab&&h.from===range.from&&h.to===range.to&&(S.tab!=='firms'||h.firm===(S.fmFirm||null)))return;rememberView();hideStructure();range={from:h.from,to:h.to};syncRange();if(h.tab==='firms')S.fmFirm=h.firm;showTab(h.tab);S.flow=null;if($('#flow').open)$('#flow').close();window.scrollTo({top:0,behavior:'instant'});viewHistory.splice(viewIndex+1);viewHistory.push(viewSnapshot());viewIndex=viewHistory.length-1;history.replaceState({dashboardView:viewIndex},'',viewHash());backState()});
 
 function hideStructure(){S.structure=false;if($('#structure').open)$('#structure').close()}
 function renderStructureDialog(){S.structure=true;renderStructure();if(!$('#structure').open)$('#structure').showModal()}
@@ -1136,7 +1152,7 @@ $('#flow').addEventListener('click',e=>{if(e.target.id==='flow')closeFlow()});
   finally{$('#chat-send').disabled=false;input.focus()}}})();
 const VIEWS={chronicle:renderChronicle,map:renderMap,overview:renderOverview,market:()=>{renderMarket();renderPeople();renderStructure()},firms:renderFirms,compare:renderCompare,chain:renderChain,finance:renderFinance,statements:renderStatements,banks:renderBankTab,stocks:renderStocks,state:renderState,rnd:renderRnd,couriers:renderCouriers,events:renderEvents};
 function render(){destroy();VIEWS[S.tab]()}
-showTab(location.hash.slice(1)||'overview');viewHistory.push(viewSnapshot());viewIndex=0;viewReady=true;history.replaceState({dashboardView:0},'', '#'+S.tab);history.scrollRestoration='manual';backState();
+const start=readHash();range={from:start.from,to:start.to};syncRange();S.fmFirm=start.firm;showTab(start.tab||'overview');if(S.tab==='firms'&&S.fmFirm)$('#fm-detail').scrollIntoView({block:'start'});viewHistory.push(viewSnapshot());viewIndex=0;viewReady=true;history.replaceState({dashboardView:0},'',viewHash());history.scrollRestoration='manual';backState();
 __SEARCH__
 __TABLE_FILTERS__
 __EXPORT__

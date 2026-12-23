@@ -7,7 +7,8 @@ const S={tab:'overview',fmFirm:null,cmp:[],flow:null},stack=[];let pos=-1;
 const window={scrollY:0,scrollTo({top}){this.scrollY=top},addEventListener(name,fn){listeners[name]=fn}};
 const location={hash:'#overview'};
 const history={replaceState(state,_,hash){stack[pos]={state,hash};location.hash=hash},pushState(state,_,hash){stack.splice(++pos);stack.push({state,hash});location.hash=hash},back(){const entry=stack[--pos];location.hash=entry.hash;listeners.popstate({state:entry.state});listeners.hashchange()}};
-const context={S,window,history,location,document:{body:node('body')},range:{from:1,to:3},$:node,$$:selector=>selector==='nav.tabs button'?tabs:[],render(){},renderStructure(){},store:{set(){}},requestAnimationFrame:fn=>fn(),openFlow(id,year,sel){S.flow={id,year,sel};node('#flow').open=true}};
+const years=[1,2,3],D={firms:{f1:{}}},bankActors=()=>({'bank:B1':{}}),courierActors=()=>({});
+const context={years,D,bankActors,courierActors,S,window,history,location,document:{body:node('body')},range:{from:1,to:3},$:node,$$:selector=>selector==='nav.tabs button'?tabs:[],render(){},renderStructure(){},store:{set(){}},requestAnimationFrame:fn=>fn(),openFlow(id,year,sel){S.flow={id,year,sel};node('#flow').open=true}};
 vm.createContext(context);
 vm.runInContext(source.slice(source.indexOf('const tabs=$$'),source.indexOf('// --- charts')),context);
 vm.runInContext('viewHistory.push(viewSnapshot());viewIndex=0;viewReady=true;backState()',context);
@@ -37,6 +38,18 @@ vm.runInContext('closeStructure()',context);assert.equal(node('#structure').open
 history.back();assert.equal(node('#structure').open,true);assert.equal(node('#structure').scrollTop,77);
 history.back();assert.equal(S.tab,'market');assert.equal(node('#structure').open,false);
 location.hash='#structure';listeners.hashchange();assert.equal(S.tab,'firms');assert.equal(node('#structure').open,true);
+// Shareable address: year range and selected firm, defaults omitted, invalid values ignored.
+const run=code=>vm.runInContext(code,context);
+run("openTab('market');setRange(2,3)");assert.equal(location.hash,'#market?von=2');
+assert.equal(node('#range-next').disabled,true);assert.equal(node('#range-prev').disabled,false);
+run("setRange(3,3);shiftRange(-1)");assert.equal(location.hash,'#market?von=2&bis=2');
+run("navigateView(()=>{S.fmFirm='f1';showTab('firms')})");assert.equal(location.hash,'#firms?von=2&bis=2&firma=f1');
+history.back();assert.equal(location.hash,'#market?von=2&bis=2');
+location.hash='#firms?bis=2&firma=bank%3AB1';listeners.hashchange();
+assert.deepEqual([S.tab,context.range.from,context.range.to,S.fmFirm],['firms',1,2,'bank:B1']);
+location.hash='#compare?von=9&bis=x&firma=constructor';listeners.hashchange();
+assert.deepEqual([S.tab,context.range.from,context.range.to],['compare',1,3]);assert.equal(location.hash,'#compare');
+assert.equal(run("location.hash='#firms?firma=constructor&von=3&bis=2';JSON.stringify(readHash())"),'{"tab":"firms","from":1,"to":3,"firm":null}');
 console.log('View history, details, modal year, scroll, legacy link and native Alt+Left passed.');
 
 // Search ranking, shortcuts and brand navigation.
