@@ -12,6 +12,7 @@ from market_sim.config import MarketConfig, load_market_config
 from market_sim.kpi import AnnualReport, BankAnnualReport, SystemKPIs
 from market_sim.models import EXTRA_STAGES, STAGES, SupplyNetwork, load_firms
 from market_sim.policies import policies_for_network
+from market_sim.progress import add_progress_arguments, year_end_callback
 from market_sim.runner import RunResult, SimulationRunner
 
 
@@ -25,12 +26,15 @@ def run_simulation(
     config: MarketConfig | None = None,
     network: SupplyNetwork | None = None,
     checkpoint_dir: str | Path | None = None,
+    progress: bool = False,
 ) -> RunResult:
     """Load defaults and execute the complete rule-based market simulation."""
 
     runner, run_years = build_runner(years, seed, days_per_year, config, network)
     saver = year_end_saver(checkpoint_dir) if checkpoint_dir is not None else None
-    return runner.continue_run(runner.start(), run_years, on_year_end=saver)
+    return runner.continue_run(
+        runner.start(), run_years, on_year_end=year_end_callback(run_years, saver, progress),
+    )
 
 
 def build_runner(
@@ -62,12 +66,15 @@ def build_runner(
     return runner, run_years
 
 
-def resume_simulation(checkpoint: str | Path, checkpoint_dir: str | Path | None = None) -> RunResult:
+def resume_simulation(
+    checkpoint: str | Path, checkpoint_dir: str | Path | None = None, progress: bool = False,
+) -> RunResult:
     """Continue a saved run up to its configured end year."""
 
     runner, state = load_checkpoint(checkpoint)
     saver = year_end_saver(checkpoint_dir) if checkpoint_dir is not None else None
-    return runner.continue_run(state, runner.config.simulation.years, on_year_end=saver)
+    years = runner.config.simulation.years
+    return runner.continue_run(state, years, on_year_end=year_end_callback(years, saver, progress))
 
 
 def _ranking_rows(result: RunResult) -> list[dict[str, object]]:
@@ -253,13 +260,15 @@ def main(argv: list[str] | None = None) -> None:
         "--resume", metavar="CHECKPOINT",
         help="continue a self-generated checkpoint to the configured end year",
     )
+    add_progress_arguments(parser)
     args = parser.parse_args(argv)
     checkpoint_dir = Path(args.out) / "checkpoints" if args.checkpoints else None
     if args.resume:
-        result = resume_simulation(args.resume, checkpoint_dir)
+        result = resume_simulation(args.resume, checkpoint_dir, progress=args.progress)
     else:
         result = run_simulation(
             args.years, args.seed, args.days_per_year, checkpoint_dir=checkpoint_dir,
+            progress=args.progress,
         )
     write_outputs(result, args.out)
     print_summary(result)

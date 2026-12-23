@@ -10,6 +10,7 @@ import webbrowser
 from market_sim.config import load_market_config
 from market_sim.dashboard_data import build_dashboard_data
 from market_sim.models import load_firms
+from market_sim.progress import add_progress_arguments
 from market_sim.run import run_simulation
 
 
@@ -1146,13 +1147,14 @@ def main(argv: list[str] | None = None) -> Path:
     parser.add_argument("--no-texts", action="store_false", dest="texts",
                         help="Chronik und Firmengeschichten weglassen")
     parser.add_argument("--texts", action="store_true", help=argparse.SUPPRESS)
+    add_progress_arguments(parser)
     args = parser.parse_args(argv)
     days = args.days_per_year or config.simulation.days_per_year
     effective = config.model_copy(update={"simulation": config.simulation.model_copy(
         update={"years": max(1, args.years), "days_per_year": days}
     )})
     network = load_firms()
-    result = run_simulation(args.years, args.seed, days, effective, network)
+    result = run_simulation(args.years, args.seed, days, effective, network, progress=args.progress)
     data = build_dashboard_data(result, network, effective, args.seed)
     if args.texts:
         data["texts"] = _texts(data, effective, Path(args.out), args.seed, args.years)
