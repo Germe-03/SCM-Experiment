@@ -835,6 +835,8 @@ class SimulationRunner:
             now = getattr(self.env.runtimes[firm.id], "cash_flows", {})
             financial_breakdown[firm.id][-1]["cash_flows"] = {
                 k: round(v - begin.get(k, 0.0), 2) for k, v in now.items() if abs(v - begin.get(k, 0.0)) >= 0.5}
+            if self.env.runtimes[firm.id].active:
+                financial_breakdown[firm.id][-1]["cash"] = self.env.runtimes[firm.id].cash
         _group_vehicle_events(state.events, event_start)
         financials.record_year(self, state.year)
         for event in state.events[event_start:]:

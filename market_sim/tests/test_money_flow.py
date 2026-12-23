@@ -74,3 +74,17 @@ def test_mixed_parcel_uses_category_value_and_actual_units(categories):
                          "wine": {"chf": pytest.approx(160), "units": 1}}
     else:
         assert items == {"alle": {"chf": 360, "units": 3}}
+
+
+def test_yearly_cash_matches_the_balance_sheet(result):
+    runner, res = result
+    checked = 0
+    for year, reports in runner.annual_reports.items():
+        for firm_id, report in reports.items():
+            if firm_id in res.exits or firm_id not in res.financial_breakdown:
+                continue
+            sheet = report["balance_sheet"]
+            cash = sheet["assets"]["cash"] - sheet["liabilities"]["overdraft"]
+            assert res.financial_breakdown[firm_id][year - 1]["cash"] == pytest.approx(cash, abs=1.0)
+            checked += 1
+    assert checked > 50
