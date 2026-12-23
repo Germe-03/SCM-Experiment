@@ -61,7 +61,7 @@ Heute speichert ein Spielstand nur die Eingaben und rechnet beim Laden die ganze
 
 KI-Firmen schliessen entlang der Kette Hersteller → Verteiler → Grosshändler → Detailhändler Lieferverträge ab, verlängern und kündigen sie (`market_sim/ai_contracts.py`, Schalter `contracts.ai.enabled`). Damit feste Partner neue Firmen nicht aussperren, darf ein Käufer höchstens 60 % seines Bedarfs und ein Lieferant höchstens 50 % seiner Kapazität vertraglich binden. Im Dashboard unter Lieferkette und in den Firmendetails.
 
-Gemessen (50 Jahre, Seeds 0/1/2): 21 bis 25 % der Menge laufen über Verträge. Im Vergleich mit denselben Läufen ohne Verträge (nur Seeds 0 und 1) ist die Lieferquote 0.5 bis 1.3 Prozentpunkte höher, der Systemgewinn 1 % bzw. 18 % tiefer. Das liegt in der üblichen Streuung zwischen Läufen; ob Verträge den Gewinn wirklich senken, ist nicht geklärt.
+Gemessen (50 Jahre, Seeds 0/1/2): 21 bis 25 % der Menge laufen über Verträge. Vergleich mit und ohne Verträge (20 Jahre, Seeds 2 bis 11): Die Lieferquote steigt im Mittel um 1.3 Prozentpunkte (in 9 von 10 Seeds höher). Der Systemgewinn ändert sich nicht messbar (−0.5 % bei einem Standardfehler von 2.4 %), Konkurse ebenso wenig (−0.9 ± 0.7). Nachrechnen mit `market_sim.experiment --set contracts.ai.enabled=false`.
 
 Noch offen: Im Spiel gibt es weiterhin nur Verträge zwischen Spieler und KI-Firma. Laufende KI-Verträge werden nicht angepasst, nur verlängert oder gekündigt.
 
