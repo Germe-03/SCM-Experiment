@@ -1,0 +1,218 @@
+//! Daily consumer demand: the inner loops of `BrandBook._serve_group`.
+//!
+//! Every sum, product and rounding happens in the same order as in the Python code, so both
+//! versions give bit-identical results. No dependencies; Python calls it through ctypes.
+use std::slice::{from_raw_parts as s, from_raw_parts_mut as m};
+
+/// Python's `sum()` for floats since 3.12 (Neumaier's compensated summation).
+fn py_sum(values: impl Iterator<Item = f64>) -> f64 {
+    let (mut total, mut c) = (0.0f64, 0.0f64);
+    for x in values {
+        let t = total + x;
+        c += if total.abs() >= x.abs() { (total - t) + x } else { (x - t) + total };
+        total = t;
+    }
+    if c != 0.0 && c.is_finite() { total + c } else { total }
+}
+
+/// Same as `largest_remainder` in brands.py; `items` holds (weight, rank of the key).
+fn largest_remainder(total: i64, items: &[(f64, u32)], out: &mut Vec<i64>, rank: &mut Vec<(f64, u32, usize)>) {
+    out.clear();
+    out.resize(items.len(), 0);
+    if total <= 0 || items.is_empty() {
+        return;
+    }
+    if items.len() == 1 {
+        if items[0].0 > 0.0 {
+            out[0] = total;
+        }
+        return;
+    }
+    let weight_sum = py_sum(items.iter().map(|i| i.0).filter(|w| *w > 0.0));
+    if total == 1 {
+        let (mut best, mut winner) = (-1.0, usize::MAX);
+        for (i, &(w, key)) in items.iter().enumerate() {
+            if w > 0.0 {
+                let quota = w / weight_sum;
+                if quota > best || (quota == best && key < items[winner].1) {
+                    winner = i;
+                    best = quota;
+                }
+            }
+        }
+        if winner != usize::MAX {
+            out[winner] = 1;
+        }
+        return;
+    }
+    rank.clear();
+    let mut remaining = total;
+    for (i, &(w, key)) in items.iter().enumerate() {
+        if w > 0.0 {
+            let quota = total as f64 * w / weight_sum;
+            let units = quota.floor();
+            out[i] = units as i64;
+            remaining -= units as i64;
+            rank.push((units - quota, key, i));
+        }
+    }
+    if rank.is_empty() || remaining == 0 {
+        return;
+    }
+    rank.sort_unstable_by(|a, b| a.0.partial_cmp(&b.0).unwrap().then(a.1.cmp(&b.1)));
+    // Python slice semantics of ranking[:remaining].
+    let end = if remaining > 0 { (remaining as usize).min(rank.len()) } else { (rank.len() as i64 + remaining).max(0) as usize };
+    for r in &rank[..end] {
+        out[r.2] += 1;
+    }
+}
+
+/// Scores of all pairs (store, brand) per preference profile; NaN = too expensive for the profile.
+#[no_mangle]
+pub unsafe extern "C" fn mk_scores(
+    pairs: usize, profiles: usize, brands: usize, stores: usize, cats: usize, slope: f64,
+    features: *const f64, // pairs x 6: price, price score, quality, brand rep., store rep., availability
+    cat: *const u32, brand: *const u32, store: *const u32,
+    weights: *const f64, // profiles x 6: limit, price, quality, brand, store, availability
+    age: *const u32,
+    trend: *const f64, aware_brand: *const f64, // ages x brands
+    aware_store: *const f64,                    // ages x stores
+    catchment: *const f64,
+    scores: *mut f64, by_cat: *mut f64,
+) {
+    let ages = s(age, profiles);
+    let n_ages = ages.iter().max().map_or(0, |a| *a as usize + 1);
+    let (f, w) = (s(features, pairs * 6), s(weights, profiles * 6));
+    let (cat, brand, store) = (s(cat, pairs), s(brand, pairs), s(store, pairs));
+    let (trend, aware_brand) = (s(trend, n_ages * brands), s(aware_brand, n_ages * brands));
+    let (aware_store, catchment) = (s(aware_store, n_ages * stores), s(catchment, stores));
+    let (scores, by_cat) = (m(scores, profiles * pairs), m(by_cat, profiles * cats));
+    by_cat.fill(0.0);
+    for k in 0..profiles {
+        let (w, a) = (&w[k * 6..k * 6 + 6], ages[k] as usize);
+        for p in 0..pairs {
+            let x = &f[p * 6..p * 6 + 6];
+            let (b, st) = (brand[p] as usize, store[p] as usize);
+            scores[k * pairs + p] = if x[0] <= w[0] * (1.0 + slope * (x[3] - 0.5)) {
+                let mut score = w[1] * x[1] + w[2] * x[2] + w[3] * x[3] + w[4] * x[4] + w[5] * x[5];
+                score *= trend[a * brands + b];
+                score *= aware_brand[a * brands + b] * aware_store[a * stores + st];
+                score *= catchment[st];
+                by_cat[k * cats + cat[p] as usize] += score;
+                score
+            } else {
+                f64::NAN
+            };
+        }
+    }
+}
+
+/// One buying round: what every class wants per pair, and whole units per pair.
+/// Returns the number of pairs with demand; `order` keeps the order in which Python meets them.
+#[no_mangle]
+pub unsafe extern "C" fn mk_round(
+    pairs: usize, classes: usize, profiles: usize, cats: usize, first: i32, sub: f64,
+    scores: *const f64, by_cat: *const f64, shares: *const f64, cat: *const u32,
+    profile: *const u32, unmet: *const i64, alive: *const u8,
+    wants: *mut f64, order: *mut u32, units: *mut i64,
+) -> usize {
+    let (scores, by_cat, shares) = (s(scores, profiles * pairs), s(by_cat, profiles * cats), s(shares, profiles * cats));
+    let (cat, profile, unmet, alive) = (s(cat, pairs), s(profile, classes), s(unmet, classes), s(alive, pairs));
+    let (wants, order, units) = (m(wants, pairs * classes), m(order, pairs), m(units, pairs));
+    wants.fill(f64::NAN);
+    let mut seen = vec![false; pairs];
+    let mut count = 0;
+    let mut weighted = vec![f64::NAN; pairs];
+    for n in 0..classes {
+        if unmet[n] <= 0 {
+            continue;
+        }
+        let (need, k) = (unmet[n] as f64, profile[n] as usize);
+        let row = &scores[k * pairs..(k + 1) * pairs];
+        let (share, total_cat) = (&shares[k * cats..(k + 1) * cats], &by_cat[k * cats..(k + 1) * cats]);
+        let total = if first != 0 {
+            0.0
+        } else {
+            for p in 0..pairs {
+                weighted[p] = if alive[p] != 0 { row[p] * (sub + (1.0 - sub) * share[cat[p] as usize]) } else { f64::NAN };
+            }
+            py_sum(weighted.iter().copied().filter(|v| !v.is_nan()))
+        };
+        if first == 0 && !(total > 0.0) {
+            continue;
+        }
+        for p in 0..pairs {
+            let value = if first != 0 { row[p] } else { weighted[p] };
+            if value.is_nan() {
+                continue;
+            }
+            let c = cat[p] as usize;
+            let want = if first == 0 {
+                need * value / total
+            } else if total_cat[c] > 0.0 {
+                need * share[c] * value / total_cat[c]
+            } else {
+                continue;
+            };
+            wants[p * classes + n] = want;
+            if !seen[p] {
+                seen[p] = true;
+                order[count] = p as u32;
+                count += 1;
+            }
+        }
+    }
+    let items: Vec<(f64, u32)> = order[..count].iter().map(|&p| {
+        let mut sum = 0.0;
+        for v in &wants[p as usize * classes..(p as usize + 1) * classes] {
+            if !v.is_nan() {
+                sum += v;
+            }
+        }
+        (sum, p) // pairs are sorted by (store, brand), so the index is the rank of the key
+    }).collect();
+    let total = py_sum(items.iter().map(|i| i.0)).round_ties_even() as i64;
+    let (mut out, mut rank) = (Vec::new(), Vec::new());
+    largest_remainder(total, &items, &mut out, &mut rank);
+    units[..count].copy_from_slice(&out);
+    count
+}
+
+/// Give the units sold per pair to the classes and book them in the class statistics.
+#[no_mangle]
+pub unsafe extern "C" fn mk_split(
+    pairs: usize, classes: usize, brands: usize, cats: usize, served: usize,
+    index: *const u32, units: *const i64, wants: *const f64, class_rank: *const u32,
+    price: *const f64, cat: *const u32, brand: *const u32,
+    unmet: *mut i64, bought: *mut i64, spend: *mut f64, cat_units: *mut i64, brand_units: *mut i64,
+) {
+    let (index, units, wants) = (s(index, served), s(units, served), s(wants, pairs * classes));
+    let (class_rank, price, cat, brand) = (s(class_rank, classes), s(price, pairs), s(cat, pairs), s(brand, pairs));
+    let (unmet, bought, spend) = (m(unmet, classes), m(bought, classes), m(spend, classes));
+    let (cat_units, brand_units) = (m(cat_units, classes * cats), m(brand_units, classes * brands));
+    let (mut items, mut who) = (Vec::with_capacity(classes), Vec::with_capacity(classes));
+    let (mut out, mut rank) = (Vec::new(), Vec::new());
+    for (&p, &sold) in index.iter().zip(units) {
+        let p = p as usize;
+        items.clear();
+        who.clear();
+        for n in 0..classes {
+            let want = wants[p * classes + n];
+            if !want.is_nan() {
+                items.push((want, class_rank[n]));
+                who.push(n);
+            }
+        }
+        largest_remainder(sold, &items, &mut out, &mut rank);
+        for (&n, &got) in who.iter().zip(&out) {
+            if got != 0 && unmet[n] != 0 {
+                let got = got.min(unmet[n]);
+                unmet[n] -= got;
+                bought[n] += got;
+                spend[n] += got as f64 * price[p];
+                cat_units[n * cats + cat[p] as usize] += got;
+                brand_units[n * brands + brand[p] as usize] += got;
+            }
+        }
+    }
+}

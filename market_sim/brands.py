@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from math import floor, pi, sin
 from typing import TYPE_CHECKING
 
+from market_sim import fast
 from market_sim.models import behaviour_of
 from market_sim.config import MarketConfig
 from market_sim.models import Firm
@@ -643,6 +644,23 @@ class BrandBook:
             for age in {self.classes[n].age_group for n in self.class_names}:
                 cat_boost[age] = {c: sum(boost for trait, boost, ages in self.trend_boosts
                                          if trait == c and (not ages or age in ages)) for c in self.base_share}
+        if self.categories_on and fast.KERNEL is not None:
+            found: dict[tuple, int] = {}
+            rows, class_profile = [], {}
+            for name in self.class_names:
+                if demand_by_class[name] <= 0:
+                    continue
+                cls = self.classes[name]
+                w, age = cls.weights, cls.age_group
+                weights = (cls.max_price, w.price, w.quality, w.brand_reputation, w.store_reputation, w.availability)
+                profile = (weights, age, cls.income_level)
+                if profile not in found:
+                    found[profile] = len(rows)
+                    rows.append((weights, age, self.class_shares(cls, cat_boost.get(age, {}))))
+                class_profile[name] = found[profile]
+            fast.serve_group(self, env, pairs, rows, class_profile, demand_by_class, trend_mult, aware_mult,
+                             catchment, slope, requested, sold, capacity)
+            return
         # Classes with the same preferences share scores, but round their purchases separately.
         base_scores = {}
         profiles = {}
@@ -715,17 +733,7 @@ class BrandBook:
                 pair_float[key] = total
             per_pair = largest_remainder(round(sum(pair_float.values())), pair_float)
             if round_index == 0:
-                cat_total: dict[str, float] = {}
-                cat_retail: dict[str, dict[str, float]] = {}
-                for (firm_id, brand_id), units in per_pair.items():
-                    requested[firm_id] += units
-                    self.brand_wanted[brand_id] = self.brand_wanted.get(brand_id, 0) + units
-                    c = self.brands[brand_id].category
-                    cat_total[c] = cat_total.get(c, 0.0) + units
-                    store = cat_retail.setdefault(firm_id, {})
-                    store[c] = store.get(c, 0.0) + units
-                if self.categories_on:
-                    self._update_weights(cat_total, cat_retail)
+                self._note_wanted(per_pair, requested)
             served = self._serve(env, per_pair, capacity, sold, pairs)
             for key, units in served.items():
                 if not units:
@@ -745,6 +753,20 @@ class BrandBook:
                      if env.runtimes[key[0]].stock.get(key[1], 0) > 0 and sold[key[0]] < capacity[key[0]]}
             if not pairs or not any(unmet.values()):
                 break
+
+    def _note_wanted(self, per_pair, requested) -> None:
+        """Remember what the first round asked for, also where the shelf was empty."""
+        cat_total: dict[str, float] = {}
+        cat_retail: dict[str, dict[str, float]] = {}
+        for (firm_id, brand_id), units in per_pair.items():
+            requested[firm_id] += units
+            self.brand_wanted[brand_id] = self.brand_wanted.get(brand_id, 0) + units
+            c = self.brands[brand_id].category
+            cat_total[c] = cat_total.get(c, 0.0) + units
+            store = cat_retail.setdefault(firm_id, {})
+            store[c] = store.get(c, 0.0) + units
+        if self.categories_on:
+            self._update_weights(cat_total, cat_retail)
 
     def _update_weights(self, cat_total, cat_retail, alpha: float = 0.02) -> None:
         """Slowly follow what consumers ask for, market-wide and per store."""

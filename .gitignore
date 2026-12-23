@@ -16,3 +16,4 @@ runs/
 pytest_*tmp/
 .test_tmp*/
 .tmp/
+market_sim/rust/target/

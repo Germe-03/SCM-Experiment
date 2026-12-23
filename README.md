@@ -228,6 +228,15 @@ python -m venv .venv
 .venv/Scripts/python.exe -m pip install pydantic pyyaml pytest
 ```
 
+Freiwillig, für schnellere Läufe: den Rechenkern in Rust bauen (braucht nur
+[Rust](https://rustup.rs), keine weiteren Pakete). Die Ergebnisse sind auf die
+letzte Stelle gleich, die Rechenzeit sinkt um rund einen Drittel (gemessen über
+50 Jahre, Seeds 0 und 1). Ohne diesen Schritt rechnet die Simulation in Python.
+
+```bash
+cargo build --release --manifest-path market_sim/rust/Cargo.toml
+```
+
 Lauf über 50 Jahre mit Dashboard:
 
 ```bash
