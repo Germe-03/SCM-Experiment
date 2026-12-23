@@ -102,6 +102,8 @@ th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;white
 th{background:var(--soft);position:sticky;top:0;font-weight:600;font-size:12px;color:var(--muted)}
 th.sort{cursor:pointer}th.sort::after{content:" ↕";opacity:.4}th.asc::after{content:" ↑";opacity:1}th.desc::after{content:" ↓";opacity:1}
 td.num,th.num{text-align:right}tbody tr.click{cursor:pointer}tbody tr.click:hover{background:var(--soft)}tr.current{background:var(--soft)}
+#fm-table th:first-child,#fm-table td:first-child{position:sticky;left:0;z-index:1;background:var(--panel)}#fm-table th:first-child{z-index:2;background:var(--soft)}#fm-table tr.current td:first-child,#fm-table tr.click:hover td:first-child{background:var(--soft)}
+.kpi b{white-space:nowrap}#fm-detail .kpi b{font-size:20px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}.chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:4px 12px;cursor:pointer;font-size:13px}
 .chip[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
 #ev-themes .chip[aria-pressed=mixed]{border:1px dashed var(--brand);background:var(--soft)}
@@ -550,6 +552,12 @@ const kpi=(label,value,note='',cls='')=>`<div class="kpi"><span>${esc(label)}</s
 function trend(a,b,fmt=pct){if(a==null||b==null||!isFinite(a)||!a)return['',''];const d=(b-a)/Math.abs(a);return[`${d>=0?'▲':'▼'} ${d>=0?growth(d):pct(-d)} seit Jahr ${range.from}`,d>=0?'up':'down']}
 const evs=()=>D.events.filter(e=>inRange(e.year));
 const firmProfit=id=>firm(id).yearly.filter(y=>inRange(y.year)).reduce((a,y)=>a+(y.profit||0),0);
+// Reference for a firm KPI: mean of the active firms of the same group in that year and the rank in it.
+// Coloured only when the value is more than 10 % away from the mean.
+function peerNote(f,year,get,fmt){const peers=Object.values(D.firms).filter(p=>fmGroup(p)===fmGroup(f)&&activeInYear(p,year)&&p.yearly.some(r=>r.year===year));
+ const v=get(f),vals=peers.map(get).filter(x=>x!=null&&!isNaN(x));if(!peers.includes(f)||v==null||isNaN(v)||vals.length<2)return['',''];
+ const mean=vals.reduce((a,x)=>a+x,0)/vals.length,gap=v-mean;
+ return[`Schnitt ${fmt(mean)} · Rang ${1+vals.filter(x=>x>v).length} von ${vals.length}`,Math.abs(gap)>.1*Math.abs(mean)?(gap>0?'up':'down'):'']}
 const status=f=>f.exit_year?`<span class="badge off">Jahr ${f.entry_year||1}–${f.exit_year}, ausgeschieden</span>`:`<span class="badge ok">aktiv seit Jahr ${f.entry_year||1}</span>`;
 const empty=msg=>`<div class="empty">${esc(msg)}</div>`;
 function firmRows(ids,cols){return ids.map(id=>`<tr class="click" data-firm="${esc(id)}">${cols(firm(id))}</tr>`).join('')}
@@ -702,8 +710,11 @@ function renderFirmDetail(){const root=$('#fm-detail');destroy();if(S.tab!=='fir
  if(id?.startsWith('courier:')){renderCourierDetail(id.slice(8));return}
  if(!id||!firm(id)){root.innerHTML=empty('Wähle oben eine Firma, um ihre Entwicklung zu sehen.');return}
  const f=firm(id),y=f.yearly.filter(r=>inRange(r.year)),l=y.at(-1)||{};const inCmp=(S.cmp||[]).includes(id);
+ // KPI year: the last one in the range in which the firm was still active.
+ const kl=[...y].reverse().find(r=>activeInYear(f,r.year))||l,rowOf=p=>p.yearly.find(r=>r.year===kl.year)||{};
+ const ref=(label,key,fmt)=>kpi(label,fmt(kl[key]),...peerNote(f,kl.year,p=>rowOf(p)[key],fmt));
  root.innerHTML=`<div class="card"><div class="detail-head"><button class="btn" data-close-actor aria-label="Detailansicht schliessen">✕</button><h2>${esc(f.name)}</h2><span class="badge">${stageLabel(f)}</span><span class="badge">${esc(catLabel(f))}${f.importer?' · Import':''}</span><span class="badge">${esc(REGION[f.region]||f.region||'')}</span>${status(f)}<button class="btn" id="fd-statements">Abschluss öffnen</button><button class="btn ${inCmp?'':'primary'}" id="fd-cmp" style="margin-left:auto">${inCmp?'Aus Vergleich entfernen':'Zum Vergleich hinzufügen'}</button></div>
- <div class="kpis">${kpi('Gewinn im Zeitraum',chf(firmProfit(id)))}${kpi('Cash am Ende',chf(l.cash))}${kpi('Reputation',pct(l.reputation))}${kpi('Qualität',pct(l.average_quality))}${kpi('Auslastung',pct(l.capacity_utilization))}${kpi('Marktanteil',pct(l.market_share))}${kpi('Lieferquote',pct(l.service_level))}</div>
+ <div class="kpis">${kpi('Gewinn im Zeitraum',chf(firmProfit(id)),...peerNote(f,kl.year,p=>firmProfit(p.id),chf))}${ref('Cash am Ende','cash',chf)}${ref('Reputation','reputation',pct)}${ref('Qualität','average_quality',pct)}${ref('Auslastung','capacity_utilization',pct)}${ref('Marktanteil','market_share',pct)}${ref('Lieferquote','service_level',pct)}</div>
  ${firmBankLine(id)}<div class="grid"><div class="card wide"><h3>Umsatz und Kosten pro Jahr</h3><p class="hint">Fahre über eine Säule für die Kostenarten. Klicke auf ein Jahr, um zu sehen, wohin das Geld floss.</p><div class="chart"><canvas id="fd-cost"></canvas></div></div>
  <div class="card"><h3>Cash (Wochenschnitt)</h3><div class="chart"><canvas id="fd-cash"></canvas></div></div><div class="card"><h3>Lager und Rückstand (Wochenschnitt)</h3><div class="chart"><canvas id="fd-stock"></canvas></div></div>
  <div class="card"><h3>Reputation und Qualität</h3><div class="chart"><canvas id="fd-rep"></canvas></div></div><div class="card"><h3>Ereignisse dieser Firma</h3><ul class="list" id="fd-events" style="max-height:270px;overflow:auto"></ul></div>

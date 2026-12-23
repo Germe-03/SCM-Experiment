@@ -21,4 +21,13 @@ assert.equal(run('price(12.3456)'), '12.35');
 assert.equal(run('price(0.12345)'), '0.1235');
 assert.match(run('growth(54.692)'), /^56-fach$/);
 assert.equal(run('growth(0.5)'), '50%');
+// Firm KPI reference: mean and rank within the active firms of the same group.
+const row = v => [{year: 2, cash: v}];
+context.D.firms = {a: {id: 'a', g: 'r', yearly: row(30)}, b: {id: 'b', g: 'r', yearly: row(10)}, c: {id: 'c', g: 'x', yearly: row(99)}};
+context.fmGroup = f => f.g;
+context.activeInYear = () => true;
+vm.runInContext(src.slice(src.indexOf('function peerNote('), src.indexOf('const status=')), context);
+assert.deepEqual(Array.from(run("peerNote(D.firms.a,2,p=>p.yearly[0].cash,String)")), ['Schnitt 20 · Rang 1 von 2', 'up']);
+assert.deepEqual(Array.from(run("peerNote(D.firms.b,2,p=>p.yearly[0].cash,String)")), ['Schnitt 20 · Rang 2 von 2', 'down']);
+assert.deepEqual(Array.from(run("peerNote(D.firms.c,2,p=>p.yearly[0].cash,String)")), ['', '']);
 console.log('ok');
