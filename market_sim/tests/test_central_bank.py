@@ -1,6 +1,8 @@
 """Policy rule, monetary transmission and deterministic continuation."""
 
 import csv
+import pickle
+import random
 
 import pytest
 from pydantic import ValidationError
@@ -23,8 +25,8 @@ def test_rule_inflation_step_and_rounding():
     assert high.policy_rate == 0.015
     rounded = bank(max_step=0.08)
     rounded.year_end(0.013, 100, 100)
-    assert rounded.policy_rate == 0.015
-    assert rounded.policy_rate / 0.0025 == pytest.approx(6)
+    assert rounded.policy_rate == 0.0125
+    assert rounded.policy_rate / 0.0025 == pytest.approx(5)
 
 
 @pytest.mark.parametrize('inflation,limit', [(1, 0.08), (-1, -0.0075)])
@@ -157,6 +159,64 @@ def test_policy_updates_without_longrun():
     result = runner.run(1)
     assert result.system_kpis[0].inflation == 0
     assert result.system_kpis[0].policy_rate is not None
+
+
+def _moves(cb, series):
+    moves = []
+    for inflation in series:
+        previous = cb.policy_rate
+        cb.year_end(inflation, 100, 100)
+        if cb.policy_rate != previous:
+            moves.append(cb.policy_rate - previous)
+    return moves
+
+
+def _reversals(moves):
+    return sum(a * b < 0 for a, b in zip(moves, moves[1:]))
+
+
+def test_noisy_inflation_gives_clearly_fewer_direction_changes():
+    before = after = 0
+    for seed in range(5):
+        rng = random.Random(seed)
+        series = [rng.gauss(0.011, 0.009) for _ in range(50)]
+        old_rule = bank(adjustment_speed=1, dead_zone=0, inflation_average_years=1, reversal_wait_years=0)
+        before += _reversals(_moves(old_rule, series))
+        after += _reversals(_moves(bank(), series))
+    assert after < 0.75 * before
+
+
+def test_dead_zone_partial_step_and_reversal_wait():
+    quiet = bank(inflation_average_years=1)
+    assert not quiet.year_end(0.011, 100, 100)
+    cb = bank(inflation_average_years=1)
+    assert cb.year_end(0.025, 100, 100)
+    assert cb.policy_rate == 0.015
+    assert not cb.year_end(-0.02, 100, 100)
+    assert cb.year_end(-0.02, 100, 100)
+    assert cb.policy_rate == 0.01
+
+
+def test_high_inflation_overrides_wait_and_speed():
+    cb = bank()
+    cb.year_end(-0.02, 100, 100)
+    assert cb.policy_rate == 0.005
+    assert cb.year_end(0.06, 100, 100)
+    assert cb.last_emergency and cb.policy_rate == 0.01
+    for _ in range(12):
+        cb.year_end(0.05, 100, 100)
+    assert cb.policy_rate == pytest.approx(0.07)
+
+
+def test_old_checkpoint_state_loads_with_defaults():
+    cb = bank()
+    for name in ('adjustment_speed', 'dead_zone', 'inflation_average_years', 'reversal_wait_years'):
+        del cb.cfg.__dict__[name]
+    restored = pickle.loads(pickle.dumps(cb))
+    assert restored.cfg.adjustment_speed == 0.33
+    assert restored.inflation_history == ()
+    restored.year_end(0.02, 100, 100)
+    assert restored.inflation_history == (0.02,)
 
 
 def test_max_two_changes_per_five_years_and_emergency_exception():

@@ -58,6 +58,14 @@ central_bank:
   max_changes_per_window: 2
   window_years: 5
   emergency_inflation: 0.03
+  # Calmer rate: move only this share of the distance to the target per year (at least 0.25 points).
+  adjustment_speed: 0.33
+  # No move when the target is closer than this.
+  dead_zone: 0.0025
+  # The target uses the mean inflation of the last years.
+  inflation_average_years: 3
+  # No change of direction within this many years after a move.
+  reversal_wait_years: 2
 
 banking:
   enabled: true

@@ -620,6 +620,11 @@ class BankingSystem:
 
 
 class CentralBank:
+    # Class defaults keep checkpoints from before the calmer rate rule loadable.
+    inflation_history: tuple[float, ...] = ()
+    last_direction: int = 0
+    last_move_year: int = 0
+
     def __init__(self, config: CentralBankConfig) -> None:
         self.cfg = config
         self.policy_rate = config.start_rate
@@ -651,16 +656,29 @@ class CentralBank:
         # Demand next year responds to the rate in force this year.
         effect = -cfg.demand_effect * (old_rate - inflation - cfg.neutral_real_rate)
         self.demand_multiplier = 1 + max(-cfg.demand_effect_cap, min(cfg.demand_effect_cap, effect))
-        target = (cfg.neutral_real_rate + inflation
-                  + cfg.inflation_weight * (inflation - cfg.target_inflation)
+        emergency = inflation > cfg.emergency_inflation
+        self.inflation_history = (*self.inflation_history, inflation)[-cfg.inflation_average_years:]
+        # An emergency reacts to the latest year at once, otherwise the average counts.
+        basis = inflation if emergency else sum(self.inflation_history) / len(self.inflation_history)
+        target = (cfg.neutral_real_rate + basis
+                  + cfg.inflation_weight * (basis - cfg.target_inflation)
                   + cfg.gap_weight * self.output_gap)
-        target = round(target / 0.0025) * 0.0025
-        new_rate = max(cfg.min_rate, min(cfg.max_rate,
-                       max(old_rate - cfg.max_step, min(old_rate + cfg.max_step, target))))
-        new_rate = round(new_rate, 12)
+        if emergency:
+            move = round(target / 0.0025) * 0.0025 - old_rate
+        else:
+            distance = max(cfg.min_rate, min(cfg.max_rate, target)) - old_rate
+            if distance == 0 or abs(distance) < cfg.dead_zone - 1e-12:
+                return False
+            steps = max(1, round(abs(distance) * cfg.adjustment_speed / 0.0025))
+            move = steps * 0.0025 if distance > 0 else -steps * 0.0025
+        move = max(-cfg.max_step, min(cfg.max_step, move))
+        new_rate = round(max(cfg.min_rate, min(cfg.max_rate, old_rate + move)), 12)
         if new_rate == old_rate:
             return False
-        emergency = inflation > cfg.emergency_inflation
+        direction = 1 if new_rate > old_rate else -1
+        if (not emergency and direction == -self.last_direction
+                and self.year_index - self.last_move_year < cfg.reversal_wait_years):
+            return False
         recent = [y for y in self.change_years if y > self.year_index - cfg.window_years]
         self.change_years = recent
         if emergency:
@@ -669,5 +687,6 @@ class CentralBank:
             return False
         else:
             self.change_years.append(self.year_index)
+        self.last_direction, self.last_move_year = direction, self.year_index
         self.policy_rate = new_rate
         return True

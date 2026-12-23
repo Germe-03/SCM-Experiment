@@ -52,17 +52,9 @@ Heute gibt es Lieferverträge nur zwischen Spieler und KI-Firma (`market_sim/con
 
 Zu klären: wie oft und mit welchen Mengen KI-Firmen Verträge eingehen, damit feste Partner neue Firmen nicht vom Markt aussperren; Anzeige im Dashboard (z.B. Vertragsnetz unter Kette und in den Firmendetails).
 
-## 5. Ruhigerer SNB-Leitzins (Todo 20.12.2026, nicht begonnen)
+## 5. Ruhigerer SNB-Leitzins (erledigt 23.12.2026)
 
-Heute springt der Leitzins oft für ein einzelnes Jahr hoch oder runter und gleich wieder zurück (`CentralBank.year_end` in `market_sim/banking.py`): Er reagiert nur auf Inflation und Nachfrage des letzten Jahres, und ein Hin und Zurück passt genau in die Grenze «2 Änderungen in 5 Jahren».
-
-Vorschlag:
-1. Langsam annähern: pro Jahr nur etwa ein Drittel des Wegs zum Zielzins, auf 0.25 % gerundet.
-2. Totzone: Abweichung unter 0.25 Prozentpunkte → Zins bleibt.
-3. Kein sofortiges Zurückdrehen: Richtungswechsel frühestens 2 Jahre nach der letzten Änderung (Ausnahme Inflation über 3 %).
-4. Inflation über 2–3 Jahre mitteln statt nur das letzte Jahr.
-
-Folge: Nachfrage, Kredite und Börse ändern sich, alte Spielstände laden nicht mehr gleich.
+Der Leitzins nähert sich dem Ziel nur noch schrittweise (Totzone, Mittel der Teuerung über 3 Jahre, kein Zurückdrehen innert 2 Jahren, Ausnahme Teuerung über 3 %).
 
 ## 6. Dashboard: Holdings und Töchter kompakter (erledigt 20.12.2026)
 

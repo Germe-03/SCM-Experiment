@@ -432,6 +432,17 @@ class CentralBankConfig(ConfigModel):
     max_changes_per_window: int = Field(default=2, ge=1)
     window_years: int = Field(default=5, ge=1)
     emergency_inflation: float = Field(default=0.03, ge=0)
+    # Calmer rule: partial adjustment, dead zone, averaged inflation, no quick reversal.
+    adjustment_speed: float = Field(default=0.33, gt=0, le=1)
+    dead_zone: float = Field(default=0.0025, ge=0)
+    inflation_average_years: int = Field(default=3, ge=1)
+    reversal_wait_years: int = Field(default=2, ge=0)
+
+    def __setstate__(self, state) -> None:
+        # Old checkpoints lack newer fields: fill in their defaults.
+        super().__setstate__(state)
+        for name, info in type(self).model_fields.items():
+            self.__dict__.setdefault(name, info.get_default(call_default_factory=True))
 
     @model_validator(mode="after")
     def _rate_bounds(self) -> Self:
