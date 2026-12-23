@@ -1,4 +1,4 @@
-# Biermarkt Schweiz – agentenbasierte Marktsimulation
+# Getränkemarkt Schweiz – agentenbasierte Marktsimulation
 
 Eine Simulation des Schweizer Getränkemarkts über 50 Jahre. Über 130 Firmen
 auf vier Stufen der Lieferkette kaufen, produzieren, liefern, investieren,

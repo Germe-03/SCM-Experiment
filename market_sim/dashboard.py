@@ -41,7 +41,8 @@ def write_dashboard_html(data: dict, path: str | Path) -> Path:
 
 _HTML = r'''<!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Biermarkt Schweiz – Simulation</title>
+<title>Getränkemarkt Schweiz – Simulation</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23d92332'/%3E%3Cpath fill='white' d='M12 4h8v7l3 4v13H9V15l3-4z'/%3E%3Cpath stroke='%23d92332' stroke-width='3' d='M16 16v9m-4.5-4.5h9'/%3E%3C/svg%3E">
 <script src="__CHART_JS__"></script>
 <style>
 :root{--bg:#f4f6f8;--panel:#fff;--ink:#16202a;--muted:#5b6876;--line:#dfe5ea;--soft:#eef2f5;--brand:#0b6b57;--brand-ink:#fff;--accent:#c2410c;--good:#15803d;--bad:#b42318;--focus:#2563eb;
@@ -116,7 +117,7 @@ body:has(dialog[open]){overflow:hidden}
 :root[data-theme=dark]{color-scheme:dark}:root[data-theme=light]{color-scheme:light}*{scrollbar-width:thin;scrollbar-color:var(--line) transparent}*::-webkit-scrollbar{height:8px;width:8px}*::-webkit-scrollbar-track{background:transparent}*::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}</style></head><body>
 <header class="top">
  <div class="bar">
-  <div class="title"><h1>Biermarkt Schweiz – Simulation</h1><p id="meta"></p></div>
+  <div class="title"><h1>Getränkemarkt Schweiz – Simulation</h1><p id="meta"></p></div>
   <div class="tools">
    <label>Zeitraum <select id="from" aria-label="Erstes Jahr"></select> bis <select id="to" aria-label="Letztes Jahr"></select></label>
    <button class="btn" id="reset-range" title="Ganzen Zeitraum zeigen">Alle Jahre</button>
@@ -419,7 +420,7 @@ function rememberView(){if(!viewReady||restoringView)return;viewHistory[viewInde
 function backState(){const button=$('#view-back'),parent=$('#structure').open?$('#structure'):$('#flow').open?$('#flow'):document.body;if(button.parentElement!==parent)parent.appendChild(button);button.disabled=viewIndex<=0}
 function navigateView(change){if(restoringView){change();return}rememberView();change();if(!viewReady)return;viewHistory.splice(viewIndex+1);viewHistory.push(viewSnapshot());viewIndex=viewHistory.length-1;history.pushState({dashboardView:viewIndex},'', '#'+S.tab);backState()}
 function showTab(name,focus=false){if(name==='structure'){showTab('firms',focus);renderStructureDialog();return}if(name==='people')name='market';if(name==='transport')name='couriers';if(!tabs.some(b=>b.dataset.tab===name))name='overview';S.tab=name;
- tabs.forEach(b=>{const on=b.dataset.tab===name;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;if(on&&focus)b.focus()});
+ tabs.forEach(b=>{const on=b.dataset.tab===name;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;if(on)document.title=b.textContent+' · Getränkemarkt Schweiz';if(on&&focus)b.focus()});
  $$('section[role=tabpanel]').forEach(p=>p.classList.toggle('active',p.id==='tab-'+name));render()}
 function openTab(name,focus=false){navigateView(()=>{hideStructure();S.flow=null;if($('#flow').open)$('#flow').close();showTab(name,focus);window.scrollTo({top:0,behavior:'instant'})})}
 function restoreView(index){const v=viewHistory[index];if(!v)return;restoringView=true;viewIndex=index;S.fmFirm=v.fmFirm;S.cmp=[...v.cmp];store.set('cmp',S.cmp);hideStructure();range={...v.range};$('#from').value=range.from;$('#to').value=range.to;S.flow=null;if($('#flow').open)$('#flow').close();showTab(v.tab);if(v.flow)openFlow(v.flow.id,v.flow.year,v.flow.sel);if(v.structure)renderStructureDialog();backState();requestAnimationFrame(()=>{window.scrollTo({top:v.scroll,behavior:'instant'});$('#flow').scrollTop=v.flowScroll||0;$('#structure').scrollTop=v.structureScroll||0;restoringView=false})}
