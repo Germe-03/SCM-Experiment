@@ -30,9 +30,9 @@ function rndPatent(tree,stage,year){
 }
 function rndCategoryNames(){return {beer:'Bier',wine:'Wein',spirits:'Spirituosen',softdrinks:'Softdrinks',water:'Wasser'}}
 function rndEffectText(st){
- const e=st.effect||0,p=Math.round(e*1000)/10+' %',comp={malt:'Malz',hops:'Hopfen',packaging:'Verpackung',energy:'Energie',sugar:'Zucker',fruit:'Fruchtkonzentrat',co2:'CO2',pet:'PET/Dosen'};
+ const e=st.effect||0,p=Math.round(e*1000)/10+' %';
  switch(st.kind){
-  case 'component_reduction':return (comp[st.component]||'Stückkosten')+'kosten −'+p;
+  case 'component_reduction':return (CM_NAME[st.component]?'Kosten für '+CM_NAME[st.component]:'Stückkosten')+' −'+p;
   case 'cost_reduction':return 'Stückkosten (Rohstoffe) −'+p;
   case 'transport_efficiency':return 'Transportkosten −'+p;
   case 'storage_automation':return 'Lagerkosten −'+p;

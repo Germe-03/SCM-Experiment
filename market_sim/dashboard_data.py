@@ -169,8 +169,13 @@ def build_dashboard_data(
             indirect = event["event"] in {"credit_rejected", "account_opened", "bank_switched", "loan_granted"} and name in event.get("details", "")
             if direct or indirect:
                 bank_events.append({**event, "bank_id": bank_id})
+    cm = config.commodities
+    bands = {"default": [cm.market_band_min, cm.market_band_max]}
+    for name, spec in cm.market_specs.items():
+        bands[name] = [spec.band_min or cm.market_band_min, spec.band_max or cm.market_band_max]
     return {
         "meta": {
+            "commodity_bands": bands,
             "years": result.years,
             "days_per_year": config.simulation.days_per_year,
             "days_total": result.days_total,

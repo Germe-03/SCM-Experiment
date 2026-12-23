@@ -66,7 +66,7 @@ function exItems(){
  A.stocks.forEach(x=>{const f=D.firms?.[x.id]||{};items.push({...x,type:'s',group:'Aktien',region:f.region||'',category:f.category||'',stage:f.stage||''})});
  A.etfs.forEach(x=>items.push({...x,type:'e',group:'ETFs'}));
  const rows=D.commodities||[],names=rows.length?Object.keys(rows[0].prices||{}):[];
- names.filter(n=>n!=='energy').forEach(n=>items.push({key:'c:'+n,id:n,type:'c',group:'Rohstoffe',label:typeof cmLabel==='function'?cmLabel(n):n,yearly:true,unit:'% des Basispreises'}));
+ names.filter(n=>n!=='energy').forEach(n=>items.push({key:'c:'+n,id:n,type:'c',group:'Rohstoffe',label:cmLabel(n),yearly:true,unit:'% des Basispreises'}));
  if(rows.some(r=>r.electricity))items.push({key:'x:electricity',id:'electricity',type:'x',group:'Strom',label:'Strompreisindex',yearly:true,unit:'% des Basispreises'});
  return items}
 function renderStockExplorer(){

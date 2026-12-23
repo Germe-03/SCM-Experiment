@@ -11,7 +11,8 @@ const D = {rnd_trees: {factory: [
   st('m1', 'marke', ['softdrinks'], [], {kind: 'new_category', adds_category: 'softdrinks'})]}, rnd: [], patents: [], firms: {}};
 const range = {from: 1, to: 10}, S = {};
 const esc = v => String(v ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-const context = {D, S, range, esc, chf: v => 'CHF' + Math.round(v ?? 0), fname: id => id};
+const CM_NAME = {malt: 'Gerste/Malz'};
+const context = {CM_NAME, D, S, range, esc, chf: v => 'CHF' + Math.round(v ?? 0), fname: id => id};
 vm.createContext(context); vm.runInContext(source, context);
 const run = c => vm.runInContext(c, context);
 const spots = svg => [...svg.matchAll(/<g data-stage="([^"]+)"[^>]*><rect x="(\d+)" y="(\d+)"/g)].map(m => [m[1], m[2] + ',' + m[3]]);
@@ -22,7 +23,7 @@ for (const cat of [null, 'softdrinks', 'water', 'beer']) {
 }
 assert.equal(spots(run("rndTreeSvg('factory', null, 'beer')")).length, 2, 'beer: only general stages');
 assert.equal(spots(run("rndTreeSvg('factory', null, 'softdrinks')")).length, 5);
-assert.match(run("rndTooltipHtml('factory','a2')"), /Malzkosten −8 %/);
+assert.match(run("rndTooltipHtml('factory','a2')"), /Kosten für Gerste\/Malz −8 %/);
 assert.match(run("rndTooltipHtml('factory','w1')"), /Reifezeit −25 %[\s\S]*Patentierbar: ja/);
 assert.match(run("rndTooltipHtml('factory','a2')"), /Voraussetzungen: A1/);
 assert.match(run("rndTooltipHtml('factory','m1')"), /Neue Marke \(Softdrinks\)/);

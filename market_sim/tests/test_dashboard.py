@@ -27,6 +27,8 @@ def _data():
 def test_dashboard_data_is_complete_and_json_serializable():
     data = _data()
     json.dumps(data)
+    assert data["meta"]["commodity_bands"]["default"] == [0.7, 1.4]
+    assert data["meta"]["commodity_bands"]["co2"] == [0.7, 2.4]
     assert {"meta", "firms", "system", "ranking", "banks", "stocks"} <= data.keys()
     assert len(data["ranking"]) == len(data["firms"])
     for firm in data["firms"].values():

@@ -225,7 +225,7 @@ body:has(dialog[open]){overflow:hidden}
   <div class="card"><h3>Transportkosten und Treibstoff</h3><div class="chart"><canvas id="ch-transport"></canvas></div></div>
   <div class="card"><h3>Eigene Flotte oder Transportdienst</h3><div class="chart"><canvas id="ch-service"></canvas></div></div>
   <div class="card wide"><h3>Ausbau und neue Standorte</h3><div class="chart"><canvas id="ch-build"></canvas></div></div>
-  <div class="card wide" id="cm-card"><h3>Rohstoffpreise</h3><p class="hint">Marktpreis je Rohstoff der Lieferkette in Prozent des Grundpreises (Jahreswerte). Die Preise bleiben zwischen 70 und 140 Prozent; hohe Nachfrage hebt sie leicht. In Klammern: die Produkte, die den Rohstoff brauchen.</p><p class="hint" id="cm-empty"></p><div class="chart"><canvas id="cm-chart"></canvas></div></div>
+  <div class="card wide" id="cm-card"><h3>Rohstoffpreise</h3><p class="hint">Jährlicher Marktpreis in Prozent des Grundpreises. <span id="cm-bands"></span> Hohe Nachfrage erhöht die Preise leicht. In Klammern stehen die Produkte, die den Rohstoff benötigen.</p><p class="hint" id="cm-empty"></p><div class="chart"><canvas id="cm-chart"></canvas></div></div>
   <div class="card wide" id="el-card"><h3>Strompreis</h3><p class="hint">Strompreisindex (Jahresmittel, 100 = Grundpreis, Monatsschwankung) und Stromkosten aller Firmen pro Jahr.</p><p class="hint" id="el-empty"></p><div class="chart"><canvas id="el-chart"></canvas></div></div>
  </div>
 </section>
@@ -792,13 +792,19 @@ function renderStocks(){const s=D.stocks||{days:[],years:[],index:[],prices:{}},
  chart('sx-stages',{type:'line',data:{labels:points.map(i=>stockLabel(i,period)),datasets:FM_GROUPS.filter(g=>g!=='bank'&&g!=='courier').map(g=>{const values=stockStageSeries(g);return stockDataset(fmGroupLabel(g),stockNormal(points.map(i=>values[i]),all.map(i=>values[i]).find(v=>v>0)),stageColor()[g])})},options:stockOptions(points,period)});
  $('#sx-events').innerHTML=eventList((D.events||[]).filter(e=>inRange(e.year)&&['exchange_opened','listed','delisted'].includes(e.event)))
 }
-const CM_NAME={malt:'Gerste/Malz',hops:'Hopfen',packaging:'Glas',wheat:'Weizen',grapes:'Trauben',cork:'Korken',fruit:'Früchte',energy:'Strom'};
+const CM_NAME={malt:'Gerste/Malz',hops:'Hopfen',packaging:'Glas',wheat:'Weizen',grapes:'Trauben',cork:'Korken',fruit:'Früchte',energy:'Strom',sugar:'Zucker',co2:'CO₂',pet:'PET/Dosen',trucks:'Lastwagen'};
+function cmBandHint(bands){
+ if(!bands?.default)return 'Die Preisgrenzen können je nach Rohstoff variieren.';
+ const range=pair=>pair.map(v=>nf(v*100,2)).join('–')+' %';
+ const special=Object.entries(bands).filter(([k])=>k!=='default').map(([k,v])=>(CM_NAME[k]||k)+' '+range(v));
+ return 'Das Standardpreisband beträgt '+range(bands.default)+'.'+(special.length?' Eigene Preisbänder gelten für '+special.join(', ')+'.':'')}
 function cmLabel(n){const use=Object.entries(D.commodity_by_category||{}).filter(([,a])=>n in a).map(([c])=>CAT[c]||c);return (CM_NAME[n]||n)+(use.length?' ('+use.join(', ')+')':'')}
 function firmCommodityHtml(id){const rows=(D.commodities||[]).filter(r=>inRange(r.year)&&r.firms?.[id]);if(!rows.length)return'';
  const own=D.firms?.[id]&&D.commodity_by_category?.[D.firms[id].category],names=Object.keys(rows[0].prices).filter(n=>!own||n in own),pc=v=>v==null?'–':nf(v*100,0)+' %';
  const body=rows.map(r=>{const f=r.firms[id];return `<tr><td class="num">${r.year}</td>`+names.map(n=>`<td class="num" data-value="${f.stock[n]??0}">${nf(f.stock[n]??0,0)}</td><td class="num">${pc(f.avg_price?.[n])}</td><td class="num">${pc(r.prices[n])}</td>`).join('')+'</tr>'}).join('');
  return '<div class="card wide"><h3>Rohstofflager und Einkaufspreise</h3><p class="hint">Pro Rohstoff: Lagerbestand am Jahresende (Einheiten), durchschnittlicher Einkaufspreis und Marktpreis, jeweils in Prozent des Grundpreises.</p><div class="table-wrap"><table><thead><tr><th class="num">Jahr</th>'+names.map(n=>`<th class="num">${esc(CM_NAME[n]||n)}: Lager</th><th class="num">${esc(CM_NAME[n]||n)}: Ø Kauf</th><th class="num">${esc(CM_NAME[n]||n)}: Markt</th>`).join('')+'</tr></thead><tbody>'+body+'</tbody></table></div></div>'}
 function renderCommodities(){const rows=(D.commodities||[]).filter(r=>inRange(r.year)),names=rows.length?Object.keys(rows[0].prices):[];
+ $('#cm-bands').textContent=cmBandHint(D.meta?.commodity_bands);
  $('#cm-empty').textContent=rows.length?'':'Keine Rohstoffpreise im gewählten Zeitraum.';
  chart('cm-chart',{type:'line',data:{labels:rows.map(r=>'Jahr '+r.year),datasets:names.map((n,i)=>({label:cmLabel(n),data:rows.map(r=>r.prices[n]*100),borderColor:pal()[i%pal().length],pointRadius:3,borderWidth:2,tension:.2}))},options:{scales:{y:{suggestedMin:60,suggestedMax:150,ticks:{callback:v=>v+' %'}}}}});
  const el=rows.filter(r=>r.electricity);$('#el-empty').textContent=el.length?'':'Kein Strompreis im gewählten Zeitraum.';
