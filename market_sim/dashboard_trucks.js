@@ -17,7 +17,7 @@ function renderTrucks(){
  const stakesOf=r=>holds.filter(h=>h.owner===dealerId(r)).map(h=>(typeof fname==='function'?fname(h.target):h.target)+(h.share!=null?' ('+pct(h.share)+')':''));
  const dealerDetail=dealerRows.map(r=>({...r,revenue_new:+r.revenue_new||0,revenue_used:+r.revenue_used||0,revenue_workshop:+r.revenue_workshop||0,workshop_jobs:+r.workshop_jobs||0,service_contracts:+r.service_contracts||0,stakes:[...new Set(stakesOf(r))]}));
  const dealerWorkshop=d=>workshop.filter(w=>w.year===last&&w.dealer===dealerId(d)).length;
- box.innerHTML=`<h3>Lastwagen</h3><div class="kpis">${[
+ box.innerHTML=`<h2>Lastwagen</h2><div class="kpis">${[
   kpi('Lastwagen im Besitz von Firmen',nf(sumBy(fleet,last,'count'))),
   kpi('Firmen mit eigener Flotte',nf(firmsWith)),
   kpi('Käufe total',nf((T.purchases||[]).length),'davon Occasion: '+nf((T.purchases||[]).filter(p=>p.used).length)),
@@ -27,11 +27,11 @@ function renderTrucks(){
  <div class="grid"><div class="card"><h3>Flotte nach Typ</h3><div class="chart"><canvas id="tr-fleet"></canvas></div></div>
  <div class="card"><h3>Käufe, Occasionen und Entsorgungen pro Jahr</h3><div class="chart"><canvas id="tr-flow"></canvas></div></div>
  <div class="card"><h3>Lastwagenpreis (Marktpreis)</h3><div class="chart"><canvas id="tr-price"></canvas></div></div></div>
- <div class="card"><h3>Lastwagenhändler</h3><table><thead><tr><th>Händler</th><th>Jahr</th><th>Lager neu</th><th>Lager Occasion</th><th>Verkauft neu</th><th>Occasion zurückgenommen</th><th>Limite</th><th>Umsatz</th><th>Gewinn</th><th>Kasse</th></tr></thead><tbody>${
-  dealers.filter(r=>r.year===last).map(r=>`<tr><td>${esc(r.name)}</td><td class="num">${r.year}</td><td class="num">${nf(r.stock_new)}</td><td class="num">${nf(r.stock_used)}</td><td class="num">${nf(r.sold_new)}</td><td class="num">${nf(r.taken_back)}</td><td class="num">${nf(r.takeback_limit)}</td><td class="num">${chf(r.revenue)}</td><td class="num">${chf(r.profit)}</td><td class="num">${chf(r.cash)}</td></tr>`).join('')||'<tr><td colspan="10">Keine Händler aktiv</td></tr>'}</tbody></table></div>
+ <div class="card"><h3>Lastwagenhändler</h3><div class="table-wrap"><table><thead><tr><th>Händler</th><th>Jahr</th><th>Lager neu</th><th>Lager Occasion</th><th>Verkauft neu</th><th>Occasion zurückgenommen</th><th>Limite</th><th>Umsatz</th><th>Gewinn</th><th>Kasse</th></tr></thead><tbody>${
+  dealers.filter(r=>r.year===last).map(r=>`<tr><td>${esc(r.name)}</td><td class="num">${r.year}</td><td class="num">${nf(r.stock_new)}</td><td class="num">${nf(r.stock_used)}</td><td class="num">${nf(r.sold_new)}</td><td class="num">${nf(r.taken_back)}</td><td class="num">${nf(r.takeback_limit)}</td><td class="num">${chf(r.revenue)}</td><td class="num">${chf(r.profit)}</td><td class="num">${chf(r.cash)}</td></tr>`).join('')||'<tr><td colspan="10">Keine Händler aktiv</td></tr>'}</tbody></table></div></div>
  <div class="card"><h3>Händler im Detail: Umsatz, Werkstatt, Serviceverträge, Beteiligungen</h3><p class="hint">Letztes Jahr im gewählten Zeitraum. Umsatz gestapelt nach Neu, Occasion und Werkstatt (CHF).</p><div class="grid"><div class="chart"><canvas id="tr-dealer-rev"></canvas></div><div class="chart"><canvas id="tr-dealer-jobs"></canvas></div></div>
- <table><thead><tr><th>Händler</th><th>Umsatz Neu</th><th>Umsatz Occasion</th><th>Umsatz Werkstatt</th><th>Werkstatt-Aufträge</th><th>Laufende Serviceverträge</th><th>Beteiligungen</th></tr></thead><tbody>${
-  dealerDetail.map(r=>`<tr><td>${esc(r.name)}</td><td class="num">${chf(r.revenue_new)}</td><td class="num">${chf(r.revenue_used)}</td><td class="num">${chf(r.revenue_workshop)}</td><td class="num">${nf(r.workshop_jobs)}</td><td class="num">${nf(r.service_contracts)}</td><td>${r.stakes.length?r.stakes.map(esc).join(', '):'–'}</td></tr>`).join('')||'<tr><td colspan="7">Keine Händlerdaten</td></tr>'}</tbody></table></div>`;
+ <div class="table-wrap"><table><thead><tr><th>Händler</th><th>Umsatz Neu</th><th>Umsatz Occasion</th><th>Umsatz Werkstatt</th><th>Werkstatt-Aufträge</th><th>Laufende Serviceverträge</th><th>Beteiligungen</th></tr></thead><tbody>${
+  dealerDetail.map(r=>`<tr><td>${esc(r.name)}</td><td class="num">${chf(r.revenue_new)}</td><td class="num">${chf(r.revenue_used)}</td><td class="num">${chf(r.revenue_workshop)}</td><td class="num">${nf(r.workshop_jobs)}</td><td class="num">${nf(r.service_contracts)}</td><td>${r.stakes.length?r.stakes.map(esc).join(', '):'–'}</td></tr>`).join('')||'<tr><td colspan="7">Keine Händlerdaten</td></tr>'}</tbody></table></div></div>`;
  const count=(rows,y)=>rows.filter(r=>r.year===y).length;
  if(dealerDetail.length&&$('#tr-dealer-rev')){
   const dl=dealerDetail.map(r=>r.name);

@@ -94,7 +94,7 @@ function renderCouriers(){
   if(side==='left'){tx=x-radius-4;ty=y+3;anchor='end'}
   else if(x<70)anchor='start',tx=Math.max(x-radius,4);
   else if(x>330)anchor='end',tx=Math.min(x+radius,396);
-  return `<g><circle cx="${x}" cy="${y}" r="${radius}" fill="${count>0?pal()[1]:'#bbb'}"><title>${esc(REGION[region.name]||region.name)}: ${count} Kuriere</title></circle><text x="${tx}" y="${ty}" text-anchor="${anchor}" font-size="8" fill="var(--ink,currentColor)">${esc(text)}</text></g>`
+  return `<g><circle cx="${x}" cy="${y}" r="${radius}" fill="${count>0?pal()[1]:'#bbb'}"><title>${esc(REGION[region.name]||region.name)}: ${count} Kuriere</title></circle><text x="${tx}" y="${ty}" text-anchor="${anchor}" font-size="8" fill="${count?'var(--ink,currentColor)':'var(--muted,currentColor)'}">${esc(text)}</text></g>`
  }).join('');
 
  const byCarrier=new Map();

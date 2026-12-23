@@ -37,6 +37,10 @@ def test_dashboard_has_transport_tab_and_carrier_data(tmp_path):
     assert 'data-tab="couriers"' in html
     assert "function renderCouriers" in html
     assert "id=\"trucks-box\"" in html
+    tab = html.split('id="tab-couriers"', 1)[1].split('</section>', 1)[0]
+    assert tab.rstrip().endswith('</div>\n <div id="trucks-box"></div>')
+    assert tab.index('id="tr-table"') < tab.index('id="trucks-box"')
+    assert html.count('<div class="table-wrap"><table><thead><tr><th>Händler</th>') >= 2
     assert "__TRUCKS__" not in html
     assert "__CARRIERS__" not in html
 

@@ -76,6 +76,7 @@ h2{font-size:20px;margin:0 0 6px}h3{font-size:14px;margin:0 0 8px}
 .grid{display:flex;flex-wrap:wrap;gap:16px}
 .grid>*{flex:1 1 calc(50% - 8px);min-width:0}
 .grid>.wide{flex-basis:100%}
+#trucks-box>.card+.card{margin-top:16px}
 .grid>.wide:empty{display:none}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:var(--shadow);min-width:0}
 .chart{position:relative;height:270px}.card.wide .chart{height:300px}
@@ -326,10 +327,10 @@ body:has(dialog[open]){overflow:hidden}
   <div class="card"><h3>Posttarif und Bundesbeitrag</h3><div class="chart"><canvas id="tr-post"></canvas></div></div>
   <div class="card"><h3>Mittlere Verspätung (Tage)</h3><div class="chart"><canvas id="tr-delay"></canvas></div></div>
   <div class="card" id="tr-fleet-card"><h3>Lastwagen der Post und Kuriere</h3><p class="hint">Anzahl Lastwagen (Säulen) und Kosten dafür (Linie, CHF).</p><div class="chart"><canvas id="tr-carrier-fleet"></canvas></div></div>
-  <div class="card"><h3>Kuriere pro Region</h3><svg id="tr-map" viewBox="0 0 400 260" role="img" aria-label="Kuriere pro Region"></svg></div>
-  <div id="trucks-box" class="wide"></div>
+  <div class="card" style="align-self:flex-start;max-width:660px"><h3>Kuriere pro Region</h3><svg id="tr-map" viewBox="24 24 448 228" width="100%" role="img" aria-label="Kuriere pro Region"></svg></div>
   <div class="card wide"><h3>Alle Transportanbieter</h3><div class="table-wrap"><table id="tr-table"></table></div></div>
  </div>
+ <div id="trucks-box"></div>
 </section>
 <section role="tabpanel" id="tab-events">
  <h2>Ereignisse</h2><p class="lead">Alles, was passiert ist. Filtere nach Art oder Firma.</p>
