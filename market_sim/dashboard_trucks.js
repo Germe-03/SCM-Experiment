@@ -38,12 +38,12 @@ function renderTrucks(){
   chart('tr-dealer-rev',{type:'bar',data:{labels:dl,datasets:[['Neu','revenue_new'],['Occasion','revenue_used'],['Werkstatt','revenue_workshop']].map(([l,k],i)=>({label:l,data:dealerDetail.map(r=>r[k]),backgroundColor:pal()[i]+'cc'}))},options:{scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,...fmtAxis('chf')}}}});
   chart('tr-dealer-jobs',{type:'bar',data:{labels:dl,datasets:[{label:'Werkstatt-Aufträge',data:dealerDetail.map(r=>r.workshop_jobs||dealerWorkshop(r)),backgroundColor:pal()[3]+'cc'},{label:'Laufende Serviceverträge',data:dealerDetail.map(r=>r.service_contracts),backgroundColor:pal()[4]+'cc'}]},options:{scales:{x:{grid:{display:false}}}}})
  }
- chart('tr-fleet',{type:'bar',data:{labels:years,datasets:types.map((t,i)=>({label:t.label,data:years.map(y=>sumBy(fleet,y,'count',r=>r.type===t.name)),backgroundColor:pal()[i%8]+'cc'}))},options:{scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true}}}});
+ chart('tr-fleet',{type:'bar',data:{labels:years,datasets:types.map((t,i)=>({label:t.label,data:years.map(y=>sumBy(fleet,y,'count',r=>r.type===t.name)),backgroundColor:pal()[i%12]+'cc'}))},options:{scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true}}}});
  chart('tr-flow',{type:'bar',data:{labels:years,datasets:[
   {label:'Käufe',data:years.map(y=>count(T.purchases||[],y)),backgroundColor:pal()[0]+'cc'},
   {label:'Occasion verkauft',data:years.map(y=>count(T.occasions||[],y)),backgroundColor:pal()[2]+'cc'},
   {label:'Entsorgt (Totalschaden/Lebensende)',data:years.map(y=>count(T.disposals||[],y)),backgroundColor:css('--bad')+'bb'}]},options:{scales:{x:{grid:{display:false}}}}});
- chart('tr-price',{type:'line',data:{labels:years,datasets:types.map((t,i)=>({label:t.label,data:years.map(y=>(T.prices||[]).find(r=>r.year===y)?.prices?.[t.name]??null),borderColor:pal()[i%8],pointRadius:0,borderWidth:2,tension:.2}))},options:{scales:{y:fmtAxis('chf')}}});
+ chart('tr-price',{type:'line',data:{labels:years,datasets:types.map((t,i)=>({label:t.label,data:years.map(y=>(T.prices||[]).find(r=>r.year===y)?.prices?.[t.name]??null),borderColor:pal()[i%12],pointRadius:0,borderWidth:2,tension:.2}))},options:{scales:{y:fmtAxis('chf')}}});
 }
 if(typeof VIEWS!=='undefined')VIEWS.couriers=()=>{renderCouriers();renderTrucks()};
 

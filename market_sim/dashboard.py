@@ -53,9 +53,9 @@ _HTML = r'''<!doctype html>
 <script src="__CHART_JS__"></script>
 <style>
 :root{--bg:#f4f6f8;--panel:#fff;--ink:#16202a;--muted:#5b6876;--line:#dfe5ea;--soft:#eef2f5;--brand:#0b6b57;--brand-ink:#fff;--accent:#c2410c;--good:#15803d;--bad:#b42318;--focus:#2563eb;
---c1:#0b6b57;--c2:#d65f3c;--c3:#315ca8;--c4:#c48a12;--c5:#7b4fab;--c6:#168da3;--c7:#b3446c;--c8:#55752d;--shadow:0 1px 2px #10203010,0 4px 14px #1020300c}
+--c1:#0b6b57;--c2:#d65f3c;--c3:#315ca8;--c4:#c48a12;--c5:#7b4fab;--c6:#168da3;--c7:#b3446c;--c8:#55752d;--c9:#8a5a2b;--c10:#7a8089;--c11:#14275c;--c12:#d670c2;--shadow:0 1px 2px #10203010,0 4px 14px #1020300c}
 :root[data-theme=dark]{--bg:#0f1418;--panel:#171e24;--ink:#e6edf2;--muted:#9aa8b5;--line:#2a343d;--soft:#1e272e;--brand:#3fb68f;--brand-ink:#08130f;--accent:#f08a5d;--good:#4ade80;--bad:#f87171;--focus:#60a5fa;
---c1:#3fb68f;--c2:#f08a5d;--c3:#7aa2f7;--c4:#e0b04a;--c5:#b48ef0;--c6:#4cc3d9;--c7:#e07aa0;--c8:#9bc46a;--shadow:none}
+--c1:#3fb68f;--c2:#f08a5d;--c3:#7aa2f7;--c4:#e0b04a;--c5:#b48ef0;--c6:#4cc3d9;--c7:#e07aa0;--c8:#9bc46a;--c9:#c79a6b;--c10:#a9b0bd;--c11:#5566c9;--c12:#f4ddf0;--shadow:none}
 *{box-sizing:border-box}html{scroll-behavior:smooth}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 a{color:var(--brand)}button,select,input{font:inherit;color:inherit}
@@ -108,6 +108,7 @@ td.num,th.num{text-align:right}tbody tr.click{cursor:pointer}tbody tr.click:hove
 #ev-themes .chip[aria-pressed=mixed]::before{content:"− ";font-weight:bold}
 #tab-events summary{cursor:pointer;margin:10px 0}#ev-types .chips{margin:5px 0 12px}
 .chip .x{margin-left:6px;opacity:.7}
+.chip[aria-pressed=true] .dot{box-shadow:0 0 0 2px var(--brand-ink)}
 #sx-period{gap:0;display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 #sx-period .chip{border:0;border-radius:0;padding:6px 18px}
 .switch-line{display:inline-flex;align-items:center;gap:6px;margin:4px 14px 4px 0;font-size:13px}
@@ -418,7 +419,7 @@ const chf=v=>{if(v==null||isNaN(v))return'—';const a=Math.abs(v);return a>=1e9
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('bm-'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('bm-'+k,JSON.stringify(v))}catch{}}};
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const pal=()=>[1,2,3,4,5,6,7,8].map(i=>css('--c'+i));
+const pal=()=>[1,2,3,4,5,6,7,8,9,10,11,12].map(i=>css('--c'+i));
 const stageColor=()=>({...Object.fromEntries(STAGES.map((s,i)=>[s,pal()[i]])),restaurant:pal()[5],bank:pal()[7],courier:pal()[6],truck_dealer:pal()[4]});
 // The firms tab shows restaurants as their own group next to the stores.
 const FM_GROUPS=[...STAGES.slice(0,1),'restaurant',...STAGES.slice(1),'truck_dealer','bank','courier'];const fmGroup=f=>f?.channel==='restaurant'?'restaurant':f?.stage;
@@ -531,7 +532,7 @@ function applyUnits(id,cfg){const u=cfg.units||CHART_UNITS[id],o=cfg.options,sc=
  if(u&&!o.plugins?.tooltip?.callbacks?.label){const p=o.plugins=o.plugins||{};p.tooltip={itemSort:(a,b)=>b.parsed.y-a.parsed.y,...(p.tooltip||{})};
   p.tooltip.callbacks={...(p.tooltip.callbacks||{}),label:c=>{const spec=u[c.dataset.yAxisID||'y'],v=c.parsed.y;return c.dataset.label+': '+(v==null?'–':spec?unitFmt(spec)(v):nf(v,2))}}}}
 const fmtAxis=f=>({ticks:{callback:tickFmt(f==='chf'||f==='pct'?f:'num')}});
-function lines(id,series,{fmt,stacked,area}={}){const s=sys();chart(id,{type:'line',data:{labels:s.map(x=>x.year),datasets:series.map((d,i)=>({label:d.label,data:s.map(d.get),borderColor:d.color||pal()[i%8],backgroundColor:(d.color||pal()[i%8])+(area?'55':'22'),fill:area?'stack':false,pointRadius:0,borderWidth:2,tension:.2,yAxisID:d.axis||'y'}))},
+function lines(id,series,{fmt,stacked,area}={}){const s=sys();chart(id,{type:'line',data:{labels:s.map(x=>x.year),datasets:series.map((d,i)=>({label:d.label,data:s.map(d.get),borderColor:d.color||pal()[i%12],backgroundColor:(d.color||pal()[i%12])+(area?'55':'22'),fill:area?'stack':false,pointRadius:0,borderWidth:2,tension:.2,yAxisID:d.axis||'y'}))},
  options:{...(fmt==='chf'?{plugins:{tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${chf(c.parsed.y)}`}}}}:{}),scales:{x:{grid:{display:false}},y:{stacked:!!stacked,...fmtAxis(fmt),...(fmt==='pct'&&!stacked?{}:{})},...(series.some(d=>d.axis==='y2')?{y2:{position:'right',grid:{display:false},...fmtAxis(series.find(d=>d.axis==='y2').fmt)}}:{})}}})}
 const byStage=(prefix,fmt)=>STAGES.map(s=>({label:STAGE[s],get:x=>x[prefix+s],color:stageColor()[s],fmt}));
 // Like byStage, but from the firms themselves so restaurants (Gastronomie) get their own line.
@@ -721,7 +722,7 @@ function renderFirmDetail(){const root=$('#fm-detail');destroy();if(S.tab!=='fir
  root.insertAdjacentHTML('beforeend',ledgerHtml(id));
  $('#fd-cmp').onclick=()=>navigateView(()=>{const c=new Set(S.cmp||[]);c.has(id)?c.delete(id):(c.size<6&&c.add(id));S.cmp=[...c];store.set('cmp',S.cmp);renderFirmDetail()});
  const lbl=y.map(r=>r.year),costs={purchase_cost:'Einkauf/Rohstoffe',wage_cost:'Löhne',fixed_cost:'Fixkosten',handling_cost:'Handling & Transport',rnd_cost:'F&E',holding_cost:'Lager',backlog_cost:'Rückstand',hiring_cost:'Einstellung',interest_cost:'Zinsen'};
- chart('fd-cost',{type:'bar',data:{labels:lbl,datasets:[{label:'Umsatz',data:y.map(r=>r.revenue),backgroundColor:pal()[0],stack:'rev'},...Object.entries(costs).map(([k,n],j)=>({label:n,data:y.map(r=>r[k]),backgroundColor:pal()[(j+1)%8]+'cc',stack:'cost'}))]},
+ chart('fd-cost',{type:'bar',data:{labels:lbl,datasets:[{label:'Umsatz',data:y.map(r=>r.revenue),backgroundColor:pal()[0],stack:'rev'},...Object.entries(costs).map(([k,n],j)=>({label:n,data:y.map(r=>r[k]),backgroundColor:pal()[(j+1)%12]+'cc',stack:'cost'}))]},
   options:{interaction:{mode:'stack'},onClick:(e,els,c)=>{const p=c.getElementsAtEventForMode(e,'index',{intersect:false},true);if(p.length)openFlow(id,+c.data.labels[p[0].index])},onHover:(e,els)=>{e.native.target.style.cursor=els.length?'pointer':'default'},plugins:{tooltip:{itemSort:(a,b)=>b.parsed.y-a.parsed.y,callbacks:{label:c=>`${c.dataset.label}: ${chf(c.parsed.y)}`,footer:it=>it.length>1?`Total Kosten: ${chf(it.reduce((a,c)=>a+c.parsed.y,0))}`:''}}},scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,...fmtAxis('chf')}}}});
  const weeks=D.meta.days_per_year/7,w=f.weekly,from=Math.floor((range.from-1)*weeks),to=Math.ceil(range.to*weeks);const wl=w.cash.slice(from,to).map((_,i)=>((from+i)/weeks+1).toFixed(1));
  chart('fd-cash',{type:'line',data:{labels:wl,datasets:[{label:'Cash',data:w.cash.slice(from,to),borderColor:pal()[2],pointRadius:0,borderWidth:1.5}]},options:{scales:{x:{ticks:{maxTicksLimit:10,callback:function(v){return'Jahr '+Math.floor(this.getLabelForValue(v))}}},y:fmtAxis('chf')}}});
@@ -737,7 +738,7 @@ function renderFirmDetail(){const root=$('#fm-detail');destroy();if(S.tab!=='fir
 const CMP_METRICS=[['profit','Gewinn','chf'],['revenue','Umsatz','chf'],['cash','Cash','chf'],['market_share','Marktanteil','pct'],['reputation','Reputation','pct'],['average_quality','Qualität','pct'],['average_sell_price','Preis',null],['capacity_utilization','Auslastung','pct'],['service_level','Lieferquote','pct']];
 const savedCmpColors=store.get('cmp-colors',{});
 const cmpColors=savedCmpColors&&typeof savedCmpColors==='object'&&!Array.isArray(savedCmpColors)?savedCmpColors:{};
-function assignCompareColors(){for(const id of Object.keys(cmpColors)){if(!S.cmp.includes(id))delete cmpColors[id]}for(const id of S.cmp){if(cmpColors[id]==null||(S.cmp.length<=8&&S.cmp.some(other=>other!==id&&cmpColors[other]===cmpColors[id]))){const used=S.cmp.filter(x=>x!==id).map(x=>cmpColors[x]);cmpColors[id]=[0,1,2,3,4,5,6,7].find(c=>!used.includes(c))??(S.cmp.indexOf(id)%8)}}store.set('cmp-colors',cmpColors)}
+function assignCompareColors(){for(const id of Object.keys(cmpColors)){if(!S.cmp.includes(id))delete cmpColors[id]}for(const id of S.cmp){if(cmpColors[id]==null||(S.cmp.length<=12&&S.cmp.some(other=>other!==id&&cmpColors[other]===cmpColors[id]))){const used=S.cmp.filter(x=>x!==id).map(x=>cmpColors[x]);cmpColors[id]=[0,1,2,3,4,5,6,7,8,9,10,11].find(c=>!used.includes(c))??(S.cmp.indexOf(id)%12)}}store.set('cmp-colors',cmpColors)}
 function activeInYear(f,y){const first=f.entry_year||f.yearly?.[0]?.year||1;return y>=first&&(!f.exit_year||y<=f.exit_year)}
 function renderCompare(){const actors={...D.firms,...bankActors(),...courierActors()},actor=id=>actors[id],actorName=id=>actor(id)?.name||id;S.cmp=[...new Set(Array.isArray(S.cmp)?S.cmp:[])].filter(id=>actors[id]).slice(0,40);assignCompareColors();
  const save=change=>navigateView(()=>{change();store.set('cmp',S.cmp);renderCompare()});
@@ -819,7 +820,7 @@ function stockDataset(label,data,color,width=2){return {label,data,borderColor:c
 function renderStockChart(id,ids,withIndex=true,period='week',hint='fi-stock-empty'){
  const s=D.stocks||{days:[],years:[],index:[],prices:{}},points=stockPoints(period),all=stockPoints('week'),datasets=[];
  if(withIndex)datasets.push(stockDataset('Börsenindex',stockNormal(points.map(i=>s.index[i]),all.map(i=>s.index[i]).find(v=>v>0)),pal()[0],3));
- ids.forEach((fid,j)=>datasets.push(stockDataset(stockLineName(fid),stockNormal(points.map(i=>s.prices[fid]?.[i]??null),all.map(i=>s.prices[fid]?.[i]).find(v=>v>0)),pal()[(j+1)%8])));
+ ids.forEach((fid,j)=>datasets.push(stockDataset(stockLineName(fid),stockNormal(points.map(i=>s.prices[fid]?.[i]??null),all.map(i=>s.prices[fid]?.[i]).find(v=>v>0)),pal()[(j+1)%12])));
  if(hint)$('#'+hint).textContent=datasets.some(d=>d.data.some(v=>v!=null))?'':'Keine Börsenkurse im gewählten Zeitraum.';
  chart(id,{type:'line',data:{labels:points.map(i=>stockLabel(i,period)),datasets},options:stockOptions(points,period)})}
 function addStock(id){if(!D.stocks?.prices?.[id])return;S.stockFirms=S.stockFirms||[];

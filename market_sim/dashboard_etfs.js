@@ -25,7 +25,7 @@ function renderEtfs(){
  $('#etf-kind').onclick=e=>{const btn=e.target.closest('button[data-kind]');if(!btn)return;S.etfKind=btn.dataset.kind;store.set('etf-kind',btn.dataset.kind);renderEtfs()};
  if(!D.etfs){$('#etf-table').innerHTML='<tbody><tr><td>'+empty('Dieser Lauf enthält keine ETFs.')+'</td></tr></tbody>';$('#etf-members').innerHTML='';return}
  const defs=D.etfs.definitions.filter(def=>def.kind===kind).sort((a,b)=>etfName(a).localeCompare(etfName(b))),points=stockPoints('week');
- chart('etf-chart',{type:'line',data:{labels:points.map(i=>stockLabel(i,'week')),datasets:defs.map((def,j)=>stockDataset(etfName(def),stockNormal(points.map(i=>D.etfs.levels[def.id]?.[i]??null)),pal()[j%8]))},options:stockOptions(points,'week')});
+ chart('etf-chart',{type:'line',data:{labels:points.map(i=>stockLabel(i,'week')),datasets:defs.map((def,j)=>stockDataset(etfName(def),stockNormal(points.map(i=>D.etfs.levels[def.id]?.[i]??null)),pal()[j%12]))},options:stockOptions(points,'week')});
  if(!defs.some(def=>def.id===S.etfOpen))S.etfOpen=defs.length?defs[0].id:null;
  $('#etf-table').innerHTML='<thead><tr><th>Name</th><th>Firmen</th><th>Stand</th><th>Rendite im Zeitraum</th><th>Grösste Firma</th></tr></thead><tbody>'+(defs.length?defs.map(def=>etfRow(def,points)).join(''):'<tr><td colspan="5">'+empty('Keine ETFs in dieser Gruppe.')+'</td></tr>')+'</tbody>';
  $$('#etf-table tr[data-etf]').forEach(row=>{const open=()=>{S.etfOpen=row.dataset.etf;renderEtfMembers()};row.onclick=open;row.onkeydown=e=>{if(e.key==='Enter')open()}});
