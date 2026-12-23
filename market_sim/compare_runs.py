@@ -585,12 +585,19 @@ def render_html(result: dict[str, object]) -> str:
     )
 
 
+def _seed_folders(path: Path) -> list[Path]:
+    """An experiment folder stands for all its seeds, any other folder for itself."""
+    if (path / "system_kpis.csv").is_file():
+        return [path]
+    return sorted(p.parent for p in path.glob("seed_*/system_kpis.csv")) or [path]
+
+
 def _parse_group(text: str) -> tuple[str, list[Path]]:
     name, separator, directories = text.partition("=")
     paths = [Path(part.strip()) for part in directories.split(",") if part.strip()]
     if not separator or not name.strip() or not paths:
         raise ValueError("Gruppe muss das Format name=ORDNER,ORDNER haben")
-    return name.strip(), paths
+    return name.strip(), [folder for path in paths for folder in _seed_folders(path)]
 
 
 def main(argv: list[str] | None = None) -> dict[str, object]:
@@ -609,7 +616,7 @@ def main(argv: list[str] | None = None) -> dict[str, object]:
         action="append",
         default=[],
         metavar="NAME=ORDNER,ORDNER",
-        help="Gruppe mit mehreren Simulationsläufen",
+        help="Gruppe mit mehreren Simulationsläufen oder einem Experiment-Ordner",
     )
     parser.add_argument("--out", help="HTML-Datei für den Vergleich")
     args = parser.parse_args(argv)

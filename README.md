@@ -269,6 +269,15 @@ Mehrere Seeds auswerten:
 python -m market_sim.experiment --seeds 0-9 --skip-years 2 --out runs/experiment
 ```
 
+Was bewirkt eine Regel? Mit `--set` einen Wert der Config für alle Seeds ändern und
+die beiden Experimente vergleichen, hier mit und ohne Lieferverträge:
+
+```bash
+python -m market_sim.experiment --seeds 0-9 --years 20 --out runs/mit
+python -m market_sim.experiment --seeds 0-9 --years 20 --out runs/ohne --set contracts.ai.enabled=false
+python -m market_sim.compare_runs --group ohne=runs/ohne --group mit=runs/mit --out runs/vergleich.html
+```
+
 Läufe vergleichen (Ordner mit den CSV-Dateien von `python -m market_sim.run --out …`):
 
 ```bash

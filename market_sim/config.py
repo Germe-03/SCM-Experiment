@@ -1445,11 +1445,12 @@ class MarketConfig(ConfigModel):
         return self.simulation.years * self.simulation.days_per_year
 
 
-def load_market_config(path: str | Path | None = None) -> MarketConfig:
+def load_market_config(path: str | Path | None = None, overrides: dict[str, object] | None = None) -> MarketConfig:
     """Load and validate a market configuration YAML file.
 
     The default path is anchored to this module so loading is independent of
-    the process's current working directory.
+    the process's current working directory. ``overrides`` replaces single values by
+    dotted path, e.g. ``{"contracts.ai.enabled": False}``; unknown names are errors.
     """
 
     config_path = (
@@ -1468,4 +1469,12 @@ def load_market_config(path: str | Path | None = None) -> MarketConfig:
         if key not in data and side_file.exists():
             with side_file.open(encoding="utf-8") as handle:
                 data[key] = yaml.safe_load(handle)
+    for name, value in (overrides or {}).items():
+        *parents, last = name.split(".")
+        section = data
+        for parent in parents:
+            section = section.setdefault(parent, {})
+            if not isinstance(section, dict):
+                raise ValueError(f"{name}: {parent} hat keine Untereinträge")
+        section[last] = value
     return MarketConfig.model_validate(data)

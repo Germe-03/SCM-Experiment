@@ -4,7 +4,9 @@ import csv
 
 import pytest
 
-from market_sim.experiment import METRICS, main, parse_seeds, run_experiment, run_seed
+from market_sim.compare_runs import main as compare_main
+from market_sim.config import load_market_config
+from market_sim.experiment import METRICS, main, parse_overrides, parse_seeds, run_experiment, run_seed
 from market_sim.run import run_simulation
 
 
@@ -43,5 +45,32 @@ def test_skip_years_is_checked(tmp_path) -> None:
 def test_cli_prints_summary(tmp_path, capsys) -> None:
     main(["--seeds", "0-1", "--years", "2", "--days-per-year", "30", "--workers", "2", "--out", str(tmp_path)])
     output = capsys.readouterr().out
-    assert "Experiment: 2 seeds" in output
+    assert "Experiment: 2 Seeds" in output and "(2 von 2)" in output
     assert (tmp_path / "experiment_summary.csv").exists()
+
+
+def test_overrides_change_the_config() -> None:
+    changes = parse_overrides(["contracts.ai.enabled=false", "capacity.start_capacity_cover=1.5"])
+    config = load_market_config(overrides=changes)
+    assert config.contracts.ai.enabled is False and config.capacity.start_capacity_cover == 1.5
+    assert load_market_config().contracts.ai.enabled is True
+
+
+@pytest.mark.parametrize("item", ["contracts.ai.enabled", "contracts.ai.gibtsnicht=1", "gibtsnicht.x=1",
+                                  "simulation.years.x=1", "contracts.ai.enabled=vielleicht"])
+def test_wrong_overrides_stop_with_a_message(item, capsys) -> None:
+    with pytest.raises(SystemExit):
+        main(["--set", item])
+    assert "error:" in capsys.readouterr().err
+
+
+def test_switched_off_contracts_can_be_compared(tmp_path, capsys) -> None:
+    for name, extra in (("mit", []), ("ohne", ["--set", "contracts.ai.enabled=false"])):
+        main(["--seeds", "0", "--years", "2", "--days-per-year", "60", "--out", str(tmp_path / name), *extra])
+    shares = {}
+    for name in ("mit", "ohne"):
+        with (tmp_path / name / "experiment_summary.csv").open(newline="", encoding="utf-8") as source:
+            shares[name] = next(float(r["mean"]) for r in csv.DictReader(source) if r["metric"] == "contract_share")
+    assert shares["ohne"] == 0 < shares["mit"]
+    result = compare_main(["--group", f"ohne={tmp_path / 'ohne'}", "--group", f"mit={tmp_path / 'mit'}"])
+    assert [group["n"] for group in result["groups"]] == [1, 1]
