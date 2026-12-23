@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import sys
 from pathlib import Path
 
 from market_sim.checkpoint import load_checkpoint, year_end_saver
@@ -209,44 +210,123 @@ def write_outputs(result: RunResult, out_dir: str | Path) -> list[Path]:
     return paths
 
 
-def print_summary(result: RunResult) -> None:
+def _number(value: float | int, decimals: int = 0) -> str:
+    """Format a number with Swiss thousands separators, e.g. 1'234'567."""
+
+    return f"{value:,.{decimals}f}".replace(",", "'")
+
+
+def _money(value: float) -> str:
+    """Compact CHF amount: 12.3 Mrd. CHF, 4.5 Mio. CHF or 12'345 CHF."""
+
+    sign = "-" if value < 0 else ""
+    amount = abs(value)
+    if amount >= 1_000_000_000:
+        return f"{sign}{amount / 1_000_000_000:.1f} Mrd. CHF"
+    if amount >= 1_000_000:
+        return f"{sign}{amount / 1_000_000:.1f} Mio. CHF"
+    return f"{sign}{_number(amount)} CHF"
+
+
+def print_summary(
+    result: RunResult,
+    written: list[Path] | None = None,
+    out_dir: str | Path | None = None,
+    dashboard_options: str | None = None,
+) -> None:
     """Print the profit ranking and annual system stability indicators."""
 
+    stage_names = {
+        "retailer": "Detailhandel", "wholesaler": "Grosshandel",
+        "distributor": "Distributor", "factory": "Hersteller",
+        "restaurant": "Gastronomie", "bank": "Bank", "courier": "Kurier",
+    }
+    firm_names = {
+        firm.id: firm.name for stage in result.network.stages for firm in stage.firms
+    }
+
+    def label(firm_id: str) -> str:
+        return f"{firm_names.get(firm_id, firm_id)} ({firm_id})"
+
+    def joined(items: list[str]) -> str:
+        # cap lists at 15 entries, then count the rest
+        extra = f", … und {len(items) - 15} weitere" if len(items) > 15 else ""
+        return ", ".join(items[:15]) + extra
+
     rows = _ranking_rows(result)
-    print("\nFirm ranking")
-    print(f"{'firm':<18} {'stage':<12} {'archetype':<11} {'cum. profit':>14} {'final cash':>14} {'market share':>12}")
-    for row in rows:
+    print("\nRangliste (kumulierter Gewinn)")
+    table = [["Rang", "Name (id)", "Stufe", "Kum. Gewinn", "Kasse", "Marktanteil"]]
+    for rank, row in enumerate(rows[:15], start=1):
         share = row["final_market_share"]
-        share_text = f"{float(share):.2%}" if share != "" else "-"
-        print(
-            f"{str(row['firm']):<18} {str(row['stage']):<12} {str(row['archetype']):<11} "
-            f"{float(row['cumulative_profit']):>14,.2f} {float(row['final_cash']):>14,.2f} {share_text:>12}"
-        )
+        share_text = f"{float(share) * 100:.1f} %" if share != "" else "-"
+        table.append([
+            str(rank),
+            label(str(row["firm"])),
+            stage_names.get(str(row["stage"]), str(row["stage"])),
+            _money(float(row["cumulative_profit"])),
+            _money(float(row["final_cash"])),
+            share_text,
+        ])
+    aligns = [">", "<", "<", ">", ">", ">"]
+    widths = [max(len(row[column]) for row in table) for column in range(len(table[0]))]
+    for row in table:
+        print("  ".join(
+            f"{cell:{align}{width}}" for cell, align, width in zip(row, aligns, widths)
+        ))
+    if len(rows) > 15:
+        print(f"… und {len(rows) - 15} weitere")
+
     if rows:
-        print(f"Market leader: {rows[0]['firm']} (cumulative profit {float(rows[0]['cumulative_profit']):,.2f})")
+        print(
+            f"Marktführer: {label(str(rows[0]['firm']))}, "
+            f"kumulierter Gewinn {_money(float(rows[0]['cumulative_profit']))}"
+        )
     exited = [
-        f"{row['firm']} (after year {row['exit_year']})"
+        f"{label(str(row['firm']))} nach Jahr {row['exit_year']}"
         for row in rows if row["exit_year"] != ""
     ]
     if exited:
-        print("Exited (bankrupt): " + ", ".join(exited))
+        print("Ausgeschieden: " + joined(exited))
     insolvent = [
-        str(row["firm"]) for row in rows
+        label(str(row["firm"])) for row in rows
         if row["exit_year"] == "" and float(row["final_cash"]) < 0
     ]
     if insolvent:
-        print("WARNING: negative final cash but still active: " + ", ".join(insolvent))
+        print("WARNUNG: negative Kasse am Ende, aber noch aktiv: " + joined(insolvent))
 
-    print("\nYear-by-year system KPIs")
-    print(f"{'year':>4} {'total profit':>14} {'bullwhip':>12} {'concentration':>14} {'lost sales':>12}")
+    print("\nJahreswerte")
+    table = [["Jahr", "Gewinn aller Firmen", "Lieferquote", "Verlorene Verkäufe",
+              "Konkurse", "Neueintritte", "Teuerung", "Leitzins"]]
     for kpi in result.system_kpis:
-        print(
-            f"{kpi.year:>4} {kpi.total_profit:>14,.2f} {kpi.bullwhip_ratio:>12.4f} "
-            f"{kpi.market_concentration:>14.4f} {kpi.total_lost_sales:>12}"
-        )
+        policy = "-" if kpi.policy_rate is None else f"{kpi.policy_rate * 100:.2f} %"
+        table.append([
+            str(kpi.year),
+            _money(float(kpi.total_profit)),
+            f"{kpi.service_level * 100:.1f} %",
+            _number(kpi.total_lost_sales),
+            _number(kpi.bankruptcies),
+            _number(kpi.market_entries),
+            f"{kpi.inflation * 100:.1f} %",
+            policy,
+        ])
+    widths = [max(len(row[column]) for row in table) for column in range(len(table[0]))]
+    for row in table:
+        print("  ".join(f"{cell:>{width}}" for cell, width in zip(row, widths)))
+
+    if written:
+        names = ", ".join(path.name for path in written)
+        closing = f"Geschrieben: {len(written)} Dateien in {out_dir} ({names})."
+        if dashboard_options is not None:
+            # the dashboard command simulates again; the same options give the same run
+            closing += (" Dashboard (rechnet denselben Lauf nochmals) öffnen mit: "
+                        f'python -m market_sim.dashboard {dashboard_options} --out "{out_dir}" --open')
+        print(closing)
 
 
 def main(argv: list[str] | None = None) -> None:
+    # keep a cp1252 console from crashing
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
     parser = argparse.ArgumentParser(description="Run the multi-year market simulation")
     parser.add_argument("--years", type=int, default=None, help="simulation years (default: config)")
     parser.add_argument("--seed", type=int, default=0)
@@ -270,8 +350,15 @@ def main(argv: list[str] | None = None) -> None:
             args.years, args.seed, args.days_per_year, checkpoint_dir=checkpoint_dir,
             progress=args.progress,
         )
-    write_outputs(result, args.out)
-    print_summary(result)
+    written = write_outputs(result, args.out)
+    options = None
+    if not args.resume:
+        options = f"--seed {args.seed}"
+        if args.years is not None:
+            options += f" --years {args.years}"
+        if args.days_per_year is not None:
+            options += f" --days-per-year {args.days_per_year}"
+    print_summary(result, written, args.out, options)
 
 
 if __name__ == "__main__":

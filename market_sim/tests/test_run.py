@@ -81,14 +81,21 @@ def test_bankruptcy_exits_in_result_and_outputs(tmp_path, capsys, enabled):
     print_summary(result)
     output = capsys.readouterr().out
     assert "MVP has no bankruptcy/exit" not in output
-    assert ("Exited (bankrupt):" in output) == enabled
+    assert ("Ausgeschieden:" in output) == enabled
     if enabled:
-        assert all(f"{firm_id} (after year 1)" in output for firm_id in firm_ids)
-        assert "WARNING: negative final cash but still active:" not in output
+        listed = output.split("Ausgeschieden: ", 1)[1].splitlines()[0]
+        assert listed.count("nach Jahr 1") == min(15, len(firm_ids))
+        assert f"und {len(firm_ids) - 15} weitere" in listed
+        assert "noch aktiv" not in output
 
 
-def test_main_writes_to_requested_directory(tmp_path):
+def test_main_writes_to_requested_directory(tmp_path, capsys):
     main(["--years", "1", "--days-per-year", "10", "--out", str(tmp_path)])
+    output = capsys.readouterr().out
+    assert "Lieferquote" in output and "Geschrieben: " in output
+    assert "… und " in output
+    assert "--years 1 --days-per-year 10" in output
+    output.encode("cp1252", errors="strict")
     assert {path.name for path in tmp_path.iterdir()} == {
         "annual_reports.csv", "system_kpis.csv", "firm_ranking.csv", "events.csv",
         "brand_report.csv", "class_report.csv", "offence_ledger.csv",
@@ -112,5 +119,6 @@ def test_summary_distinguishes_exits_from_active_negative_cash(capsys):
     )
     print_summary(result)
     lines = capsys.readouterr().out.splitlines()
-    assert f"Exited (bankrupt): {exited} (after year 1)" in lines
-    assert f"WARNING: negative final cash but still active: {active}" in lines
+    names = {f.id: f.name for stage in result.network.stages for f in stage.firms}
+    assert f"Ausgeschieden: {names[exited]} ({exited}) nach Jahr 1" in lines
+    assert f"WARNUNG: negative Kasse am Ende, aber noch aktiv: {names[active]} ({active})" in lines
