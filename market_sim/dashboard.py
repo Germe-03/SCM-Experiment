@@ -39,6 +39,7 @@ def write_dashboard_html(data: dict, path: str | Path) -> Path:
             .replace("__RND__", rnd)
             .replace("__EXPORT__", Path(__file__).with_name("dashboard_export.js").read_text(encoding="utf-8"))
             .replace("__INSIGHTS__", Path(__file__).with_name("dashboard_insights.js").read_text(encoding="utf-8"))
+            .replace("__BOTTLENECKS__", Path(__file__).with_name("dashboard_bottlenecks.js").read_text(encoding="utf-8"))
             .replace("__SEARCH__", Path(__file__).with_name("dashboard_search.js").read_text(encoding="utf-8"))
             .replace("__CONTRACTS__", Path(__file__).with_name("dashboard_contracts.js").read_text(encoding="utf-8"))
             .replace("__HOLDINGS__", Path(__file__).with_name("dashboard_holdings.js").read_text(encoding="utf-8"))
@@ -126,7 +127,7 @@ td.num,th.num{text-align:right}tbody tr.click{cursor:pointer}tbody tr.click:hove
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
 .empty{color:var(--muted);text-align:center;padding:28px;border:1px dashed var(--line);border-radius:10px}
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
-.heat td{text-align:center}.heat td.lbl{text-align:left;color:var(--muted)}
+.heat td,.heat th{text-align:center}.heat th:first-child{text-align:left}#bn-grid th:first-child,#bn-grid td:first-child{position:sticky;left:0;background:var(--panel);z-index:1}.heat td.lbl{text-align:left;color:var(--muted)}
 .list{margin:0;padding:0;list-style:none}.list li{padding:8px 0;border-bottom:1px solid var(--line);display:flex;gap:10px}.list li:last-child{border:0}
 .list .yr{color:var(--muted);min-width:56px;font-variant-numeric:tabular-nums}
 .detail-head{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-bottom:12px}.detail-head h2{margin:0}
@@ -256,13 +257,14 @@ body:has(dialog[open]){overflow:hidden}
 <section role="tabpanel" id="tab-chain">
  <h2>Lieferkette</h2><p class="lead">Margen, Auslastung, Bestellschwankungen, Transportkosten, Rohstoffe und Strompreis pro Stufe. Post und Kuriere stehen im Reiter Kuriere.</p>
  <div class="grid">
+  <div class="card wide"><h3>Engpässe</h3><p class="hint">Mittlere Auslastung pro Jahr. Ein Ausrufezeichen heisst: über 90 % ausgelastet oder mehr als 5 % der Pakete verspätet. Dort staut sich die Ware.</p><div class="table-wrap" id="bn-grid"></div></div>
   <div class="card"><h3>Marge pro Stufe</h3><div class="chart"><canvas id="ch-margin"></canvas></div></div>
   <div class="card"><h3>Auslastung pro Stufe</h3><div class="chart"><canvas id="ch-util"></canvas></div></div>
   <div class="card"><h3>Verlorene Verkäufe</h3><div class="chart"><canvas id="ch-lost"></canvas></div></div>
   <div class="card"><h3>Bullwhip</h3><p class="lead">1 = so ruhig wie die Nachfrage, höhere Werte bedeuten stärkere relative Schwankungen der Bestellungen oder Produktionsstarts.</p><div class="chart"><canvas id="ch-bull"></canvas></div></div>
   <div class="card"><h3>Transportkosten und Treibstoff</h3><div class="chart"><canvas id="ch-transport"></canvas></div></div>
   <div class="card"><h3>Eigene Flotte oder Transportdienst</h3><div class="chart"><canvas id="ch-service"></canvas></div></div>
-  <div class="card wide"><h3>Ausbau und neue Standorte</h3><div class="chart"><canvas id="ch-build"></canvas></div></div>
+  <div class="card wide"><h3>Ausbau, neue Standorte und Stilllegungen</h3><div class="chart"><canvas id="ch-build"></canvas></div></div>
   <div class="card wide" id="cm-card"><h3>Rohstoffpreise</h3><p class="hint">Jährlicher Marktpreis in Prozent des Grundpreises. <span id="cm-bands"></span> Hohe Nachfrage erhöht die Preise leicht. In Klammern stehen die Produkte, die den Rohstoff benötigen.</p><p class="hint" id="cm-empty"></p><div class="chart"><canvas id="cm-chart"></canvas></div></div>
   <div class="card wide" id="el-card"><h3>Strompreis</h3><p class="hint">Strompreisindex (Jahresmittel, 100 = Grundpreis, Monatsschwankung) und Stromkosten aller Firmen pro Jahr.</p><p class="hint" id="el-empty"></p><div class="chart"><canvas id="el-chart"></canvas></div></div>
  </div>
@@ -602,6 +604,7 @@ function firmRows(ids,cols){return ids.map(id=>`<tr class="click" data-firm="${e
 function wireFirmLinks(root){root.querySelectorAll('[data-firm]').forEach(r=>{r.tabIndex=0;const go=e=>{e?.preventDefault();e?.stopPropagation?.();showActor(r.dataset.firm)};r.onclick=go;r.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}}})}
 
 __INSIGHTS__
+__BOTTLENECKS__
 // --- Überblick -----------------------------------------------------------
 function renderOverview(){const s=sys(),first=s[0],last=s.at(-1);const e=evs();
  const active=STAGES.reduce((a,st)=>a+(last['active_firms_'+st]||0),0);
@@ -836,11 +839,11 @@ function renderStructure(){$('#ms-legend').innerHTML=['factory','distributor','w
  $('#ms-timeline').innerHTML=`<svg viewBox="0 0 970 ${top}" aria-label="Firmen nach Stufe und Lebensdauer">${svg}</svg>`;wireFirmLinks($('#ms-timeline'))}
 
 // --- Lieferkette, Finanzen, Staat, F&E ----------------------------------
-function renderChain(){renderContracts();renderCommodities();lines('ch-margin',byStage('margin_'),{fmt:'pct'});lines('ch-util',byStage('utilization_'),{fmt:'pct'});
+function renderChain(){renderBottlenecks();renderContracts();renderCommodities();lines('ch-margin',byStage('margin_'),{fmt:'pct'});lines('ch-util',byStage('utilization_'),{fmt:'pct'});
  lines('ch-lost',[{label:'Verlorene Verkäufe',get:x=>x.total_lost_sales,color:css('--bad')}]);lines('ch-bull',sys().some(x=>x.bullwhip_factory!=null)?byStage('bullwhip_'):[{label:'Bullwhip (alte Berechnung)',get:x=>x.bullwhip_ratio}]);
  lines('ch-transport',[{label:'Transportkosten',get:x=>x.transport_cost,fmt:'chf'},{label:'Treibstoffindex',get:x=>x.fuel_index,axis:'y2'}],{fmt:'chf'});
  lines('ch-service',[{label:'Firmen mit Transportdienst',get:x=>x.firms_using_service},{label:'Schäden (Einheiten)',get:x=>x.damaged_units,axis:'y2'}]);
- const s=sys();chart('ch-build',{type:'bar',data:{labels:s.map(x=>x.year),datasets:[{label:'Ausbauten',data:s.map(x=>x.expansions),backgroundColor:pal()[0]+'bb'},{label:'Neue Standorte',data:s.map(x=>x.new_sites),backgroundColor:pal()[2]+'bb'}]},options:{scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true}}}})}
+ const s=sys();chart('ch-build',{type:'bar',data:{labels:s.map(x=>x.year),datasets:[{label:'Ausbauten',data:s.map(x=>x.expansions),backgroundColor:pal()[0]+'bb'},{label:'Neue Standorte',data:s.map(x=>x.new_sites),backgroundColor:pal()[2]+'bb'},{label:'Stilllegungen',data:s.map(x=>(D.events||[]).filter(e=>e.event==='capacity_reduced'&&e.year===x.year).length),backgroundColor:pal()[1]+'bb'}]},options:{scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true}}}})}
 function renderHoldings(){lines('fi-stakes',[{label:'Gehaltene Beteiligungen',get:x=>x.stakes_held},{label:'Dividenden',get:x=>x.dividends,axis:'y2',fmt:'chf'}]);
  const end=(D.holdings||[]).filter(h=>h.action==null&&h.year===Math.max(...(D.holdings||[]).filter(x=>x.action==null).map(x=>x.year),0));
  $('#fi-holdings').innerHTML='<thead><tr><th>Eigentümer</th><th>Beteiligung an</th><th class="num">Anteil</th><th class="num">Dividenden</th></tr></thead><tbody>'+(end.length?end.sort((a,b)=>b.share-a.share).map(h=>`<tr class="click" data-firm="${esc(h.owner)}"><td>${actorLabel(h.owner)}</td><td>${actorLabel(h.target)}</td><td class="num" data-value="${h.share==null?'':(h.share)*100}">${pct(h.share)}</td><td class="num" data-value="${h.dividends}">${chf(h.dividends)}</td></tr>`).join(''):`<tr><td colspan="4">${empty('Am Ende des Laufs hält keine Firma Anteile an einer anderen.')}</td></tr>`)+'</tbody>';wireFirmLinks($('#fi-holdings'))}

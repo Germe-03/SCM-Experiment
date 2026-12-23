@@ -251,3 +251,14 @@ def test_dashboard_supply_contracts(tmp_path):
     html = write_dashboard_html({"meta": {}}, tmp_path / "d.html").read_text(encoding="utf-8")
     assert "function renderContracts" in html and "__CONTRACTS__" not in html
     assert 'id="ct-section"' in html and 'id="ct-table"' in html
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node is optional for Python-only installations")
+def test_dashboard_shows_bottlenecks(tmp_path):
+    directory = Path(__file__).parent
+    subprocess.run(["node", str(directory / "dashboard_bottlenecks_check.cjs"),
+                    str(directory.parent / "dashboard_bottlenecks.js"), str(directory.parent / "dashboard_insights.js")],
+                   check=True, capture_output=True, text=True)
+    html = write_dashboard_html({"meta": {}}, tmp_path / "d.html").read_text(encoding="utf-8")
+    assert "function bottleneckRows" in html and "__BOTTLENECKS__" not in html
+    assert 'id="bn-grid"' in html and "renderBottlenecks();" in html

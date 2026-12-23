@@ -745,6 +745,8 @@ class GeographyConfig(ConfigModel):
     # A firm with losses and less use than this for shrink_after_years closes up to shrink_step
     # of its capacity a year, until shrink_target is reached (0 = never).
     shrink_utilization: float = Field(default=0.0, ge=0, le=1)
+    # Firms with a profit only close what is used even less (0 = never).
+    shrink_profitable_utilization: float = Field(default=0.0, ge=0, le=1)
     shrink_target: float = Field(default=0.7, gt=0, le=1)
     shrink_step: float = Field(default=0.25, ge=0, lt=1)
     shrink_after_years: int = Field(default=2, ge=1)

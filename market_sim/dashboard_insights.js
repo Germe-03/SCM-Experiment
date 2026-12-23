@@ -207,6 +207,17 @@ function insightSentences(D, from, to, fmt) {
     }
   }
 
+  const late = (Array.isArray(D.carriers) ? D.carriers : []).filter(row => row && row.kind === 'post'
+    && row.year >= from && row.year <= to && row.units > 0 && row.delayed_units / row.units >= 0.05);
+  if (late.length && late.length <= 5) {
+    const units = late.reduce((sum, row) => sum + row.units, 0);
+    const share = format('pct', late.reduce((sum, row) => sum + row.delayed_units, 0) / units);
+    if (share !== null) {
+      sentences.push([late.length === 1 ? 'Die Post war im Jahr ' : 'Die Post war in den Jahren ', ...yearList(late.map(row => row.year)),
+        ' überlastet: ', share, ' der Pakete kamen verspätet.']);
+    }
+  }
+
   const firstH = first.market_concentration;
   const lastH = last.market_concentration;
   if (isNum(lastH) && lastH > 0 && (!multi || (isNum(firstH) && firstH > 0))) {

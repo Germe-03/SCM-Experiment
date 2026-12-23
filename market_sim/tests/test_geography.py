@@ -96,10 +96,14 @@ def test_idle_firm_closes_capacity_only_when_orders_are_missing():
     state.summaries.append(state.summaries[-1])
     firm = runner.network.firm("wholesaler_01")
     last = state.summaries[-1]
-    for spared in ({"service_level": 0.5}, {"profit": 1.0}, {"capacity_utilization": 0.8}):
+    for spared in ({"service_level": 0.5}, {"capacity_utilization": 0.8}):
         state.summaries[-2:] = [last, last]
         _idle_years(runner, state, firm, **spared)
         assert not geo._shrink(runner, firm, state, 10)
+    state.summaries[-2:] = [last, last]
+    # With a profit, 50 % use is still fine; a loss-making firm closes capacity at that level.
+    _idle_years(runner, state, firm, profit=1.0, capacity_utilization=0.5)
+    assert not geo._shrink(runner, firm, state, 10)
     state.summaries[-2:] = [last, last]
     _idle_years(runner, state, firm)
     before, cost, staff = env._base_capacity(firm), env._daily_fixed_cost(firm), firm.employees

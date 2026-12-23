@@ -250,7 +250,7 @@ class Geography:
         return firm.stage, firm.category if firm.stage == "factory" else None
 
     def _shrink(self, runner, firm, state, days) -> bool:
-        """Close idle capacity after loss-making years with little use; saves wages and fixed costs.
+        """Close capacity that stood idle for years (profitable firms wait longer); saves wages and fixed costs.
 
         Only missing orders count: whoever could not serve its customers lacked goods, not work.
         """
@@ -259,7 +259,8 @@ class Geography:
             return False
         last = [year.get(firm.id) for year in state.summaries[-cfg.shrink_after_years:]]
         if len(last) < cfg.shrink_after_years or any(
-                s is None or s.profit >= 0 or s.capacity_utilization >= cfg.shrink_utilization
+                s is None or s.capacity_utilization >= (
+                    cfg.shrink_utilization if s.profit < 0 else cfg.shrink_profitable_utilization)
                 or s.service_level < cfg.shrink_min_service for s in last):
             return False
         keep = max(1 - cfg.shrink_step, last[-1].capacity_utilization / cfg.shrink_target)

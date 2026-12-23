@@ -545,6 +545,8 @@ geography:
   expand_fraction: 0.20
   # Losses and little use for two years: close up to a quarter of the capacity (staff, machines, fixed cost).
   shrink_utilization: 0.55
+  # Profitable firms accept more idle machines, but not this many.
+  shrink_profitable_utilization: 0.48
   shrink_target: 0.70
   shrink_step: 0.25
   shrink_after_years: 2
@@ -568,7 +570,8 @@ carriers:
     network_adjust: 0.5
     tariff_adjust: 0.5
     variable_rate: 0.9
-    capacity_per_day: 2000
+    # Three stages at summer peak; with 2000 every parcel of the first two years was late.
+    capacity_per_day: 2600
     expand_utilization: 0.9
     expand_step: 0.2
     expansion_delay_days: 365
