@@ -159,3 +159,19 @@ def test_new_event_kinds_have_templates_and_render_chronicle():
     for name in ("lease_started", "lease_ended", "lease_default"):
         text = _event_sentence(data, {"year": 2, "firm": "a", "event": name, "details": ""}, _Picker(1), zeit="Im Jahr 2")
         assert "Alpha AG" in text
+
+
+def test_dashboard_text_flags(monkeypatch):
+    from market_sim import dashboard
+
+    outputs = []
+    monkeypatch.setattr(dashboard, "write_dashboard_html", lambda data, path: outputs.append(data) or path)
+    for flags in ([], ["--texts"], ["--no-texts"]):
+        dashboard.main(["--years", "1", "--days-per-year", "3", *flags])
+    for data in outputs:
+        data["meta"].pop("generated_at")
+    default, legacy, disabled = outputs
+    assert default["texts"]["chronicle"]
+    assert default == legacy
+    default.pop("texts")
+    assert default == disabled

@@ -993,7 +993,7 @@ function renderPeople(){const rows=(D.classes||[]).filter(r=>r.year<=range.to);i
  <div class="grid">${ps.map(p=>`<div class="card"><div style="display:flex;gap:12px;align-items:center"><div aria-hidden="true" style="width:48px;height:48px;border-radius:50%;background:${p.gender==='woman'?pal()[6]:pal()[2]};color:#fff;display:grid;place-items:center;font-weight:700">${esc(p.first_name[0]+p.surname[0])}</div><div><b>${esc(p.first_name)} ${esc(p.surname)}</b>, ${p.age}<br><small>${esc(p.job)} · ${esc(REGION[p.region]||p.region||'')}</small></div></div>
  <p style="margin:10px 0 4px">«${esc(p.priority_de)}»</p><p class="hint">Einkommen ${nf(p.monthly_income_range[0])}–${nf(p.monthly_income_range[1])} CHF pro Monat · trinkt ${HABIT[p.drinking_habit]||p.drinking_habit} · kauft oft ${esc(pretty(p.typical_brand))}</p></div>`).join('')}</div></div>`}
 function renderChronicle(){const c=(D.texts||{}).chronicle||{};const yrs=Object.keys(c).map(Number).filter(inRange).sort((a,b)=>b-a);
- $('#ch-list').innerHTML=yrs.length?yrs.map(y=>`<div class="card" style="margin-bottom:12px"><h3>Jahr ${y} ${c[y].checked?'<span class="badge ok">Zahlen geprüft</span>':'<span class="badge">Kurzfassung aus den Fakten</span>'}</h3><p style="margin:0">${esc(pretty(c[y].text))}</p></div>`).join(''):empty('Noch keine Chronik. Erzeuge sie mit: python -m market_sim.dashboard --texts (dauert je nach Rechner eine halbe Stunde oder länger).')}
+ $('#ch-list').innerHTML=yrs.length?yrs.map(y=>`<div class="card" style="margin-bottom:12px"><h3>Jahr ${y} ${c[y].checked?'<span class="badge ok">Zahlen geprüft</span>':'<span class="badge">Kurzfassung aus den Fakten</span>'}</h3><p style="margin:0">${esc(pretty(c[y].text))}</p></div>`).join(''):empty(Object.keys(c).length?'Keine Einträge im gewählten Zeitraum.':'Dieses Dashboard enthält keine Chronik. Erstelle es erneut ohne --no-texts.')}
 // Money flow of one firm in one year as a circular flow: the firm in the middle, its partners around it.
 const FLOW_REASON={Zuckersteuer:'Zuckersteuer auf Softdrinks, steckt im Stückpreis',Pfandsystem:'Pfand auf Flaschen und Dosen',Gewinnsteuer:'Gewinnsteuer auf den Jahresgewinn',Alkoholsteuer:'Alkoholsteuer, steckt im Rohstoffpreis',Zoll:'Zoll auf importierte Ware',Schuldenschnitt:'Die Bank erlässt Schulden, damit die letzte Firma der Stufe bleibt',Patentgebühr:'Gebühr für ein Patent (einmalig)',Verrechnungssteuer:'Verrechnungssteuer (35 %) auf die Dividende, geht an den Bund'};
 const FLOW_CF={dividende_an:'Anteil am Gewinn für Beteiligte',dividende_von:'Anteil am Gewinn einer Beteiligung',kapital_von:'neues Eigenkapital',beteiligung:'Kauf eines Anteils',beteiligung_verkauft:'Verkauf eines Anteils',uebernahme:'Kaufpreis samt übernommenen Schulden',uebernommen:'Kasse geht an den Käufer'};
@@ -1117,8 +1117,9 @@ def main(argv: list[str] | None = None) -> Path:
     parser.add_argument("--days-per-year", type=int)
     parser.add_argument("--out", default="runs")
     parser.add_argument("--open", action="store_true", dest="open_browser")
-    parser.add_argument("--texts", action="store_true",
-                        help="write firm stories and a yearly chronicle with the language model (SwissAI API or local Ollama)")
+    parser.add_argument("--no-texts", action="store_false", dest="texts",
+                        help="Chronik und Firmengeschichten weglassen")
+    parser.add_argument("--texts", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     days = args.days_per_year or config.simulation.days_per_year
     effective = config.model_copy(update={"simulation": config.simulation.model_copy(
