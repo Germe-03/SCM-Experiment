@@ -25,7 +25,8 @@ function filteredTableMetrics(table,rows){
 }
 function applyColumnFilters(table,state){
  const rows=state.rows.filter(row=>state.columns.every((col,i)=>columnMatches(col.numeric?columnNumber(row.cells[i]):row.cells[i].textContent.trim(),state.filters.get(i))));
- const visible=new Set(rows),limit=table.id==='ev-table'?S.evLimit:Infinity;let count=0;
+ state.filteredRows=rows;
+ const visible=new Set(rows),limit=table.id==='ev-table'?S.evLimit:table.id==='ba-leasing-table'?50:Infinity;let count=0;
  state.rows.forEach(row=>{row.hidden=!visible.has(row)||count>=limit;if(visible.has(row))count++});
  const active=state.filters.size>0;
  state.summary.hidden=!active;

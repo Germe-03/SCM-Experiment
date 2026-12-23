@@ -32,6 +32,7 @@ def write_dashboard_html(data: dict, path: str | Path) -> Path:
     html = (_HTML.replace("__DATA__", payload).replace("__CHART_JS__", CHART_JS_URL)
             .replace("__TABLE_FILTERS__", filters).replace("__STOCK_COMPARE__", stocks).replace("__ETFS__", etfs)
             .replace("__RND__", rnd)
+            .replace("__EXPORT__", Path(__file__).with_name("dashboard_export.js").read_text(encoding="utf-8"))
             .replace("__SEARCH__", Path(__file__).with_name("dashboard_search.js").read_text(encoding="utf-8"))
             .replace("__HOLDINGS__", Path(__file__).with_name("dashboard_holdings.js").read_text(encoding="utf-8"))
             .replace("__TRUCKS__", trucks).replace("__FINANCIALS__", financials)
@@ -84,6 +85,13 @@ h2{font-size:20px;margin:0 0 6px}h3{font-size:14px;margin:0 0 8px}
 .card p.hint{color:var(--muted);font-size:12px;margin:-4px 0 8px}
 #tab-statements .table-wrap{max-height:none}
 .table-wrap{overflow:auto;max-height:560px;border:1px solid var(--line);border-radius:10px}
+.export-tools{position:relative;height:0;z-index:4}
+.export-tools>span{position:absolute;right:0;bottom:0;display:flex;gap:3px;opacity:0}
+.card:is(:hover,:focus-within) .export-tools>span,.export-tools:has(+.table-wrap:hover,+.filter-summary+.table-wrap:hover)>span,.export-tools:is(:hover,:focus-within)>span{opacity:1}
+.export-tools button{display:grid;place-items:center;width:26px;height:26px;background:var(--panel);color:var(--muted);border:1px solid var(--line);border-radius:6px;cursor:pointer}
+.export-tools button:hover,.export-tools button:focus-visible{color:var(--brand);background:var(--soft)}
+@media (any-pointer:coarse),(hover:none){.export-tools>span{opacity:1;pointer-events:auto}.export-tools button{width:32px;height:32px}}
+@media print{.export-tools{display:none}}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
 th{background:var(--soft);position:sticky;top:0;font-weight:600;font-size:12px;color:var(--muted)}
@@ -470,12 +478,13 @@ $('#structure').addEventListener('scroll',()=>{if(viewReady&&!restoringView)view
 const charts=[];
 function destroy(){while(charts.length)charts.pop().destroy()}
 function chart(id,cfg){const el=document.getElementById(id);if(!el)return;const old=window.Chart?.getChart(el);if(old){old.destroy();const k=charts.indexOf(old);if(k>=0)charts.splice(k,1)}el.setAttribute('role','img');el.setAttribute('aria-label',el.closest('.card')?.querySelector('h3')?.textContent||id);
+ if(!window.Chart){charts.push(offlineChart(el,cfg));return}
  Chart.defaults.color=css('--muted');Chart.defaults.borderColor=css('--line');Chart.defaults.font.family='system-ui,-apple-system,Segoe UI,sans-serif';
  const o=cfg.options||{};Chart.defaults.locale='de-CH';cfg.options={responsive:true,maintainAspectRatio:false,animation:matchMedia('(prefers-reduced-motion: reduce)').matches?false:{duration:250},interaction:{mode:'index',intersect:false},
   plugins:{legend:{display:cfg.data.datasets.length>1,labels:{boxWidth:12,usePointStyle:true}},tooltip:{itemSort:(a,b)=>b.parsed.y-a.parsed.y},...(o.plugins||{})},...o};
  applyUnits(id,cfg);charts.push(new Chart(el,cfg))}
 // Hover mode for side-by-side stacks: the bar nearest to the mouse decides which stack is shown.
-Chart.Interaction.modes.stack=(chart,e,opts,useFinal)=>{const near=Chart.Interaction.modes.nearest(chart,e,{axis:'x',intersect:false},useFinal);if(!near.length)return[];
+if(window.Chart)Chart.Interaction.modes.stack=(chart,e,opts,useFinal)=>{const near=Chart.Interaction.modes.nearest(chart,e,{axis:'x',intersect:false},useFinal);if(!near.length)return[];
  const i=near[0].index,key=d=>d.stack??'',st=key(chart.data.datasets[near[0].datasetIndex]);
  return chart.data.datasets.flatMap((d,di)=>key(d)===st&&chart.isDatasetVisible(di)?[{element:chart.getDatasetMeta(di).data[i],datasetIndex:di,index:i}]:[])};
 // Axis titles and tooltip units per chart. Spec 'Titel|Tooltip-Einheit'; '~' = plain number, CHF and (%) are formatted.
@@ -866,7 +875,7 @@ function renderLeasing(){const L=D.leasing,card=$('#ba-leasing-card');if(!card)r
  chart('ba-leasing',{type:'bar',data:{labels:yrs,datasets:[{label:'Ertrag (CHF)',data:hist.map(h=>h.income),backgroundColor:pal()[0]+'bb',yAxisID:'y',order:3},{label:'Verluste aus Ausfällen (CHF)',data:hist.map(h=>h.losses),backgroundColor:css('--bad')+'bb',yAxisID:'y',order:3},
   {type:'line',label:'Laufende Leasingverträge (Anzahl)',data:hist.map(h=>h.active),borderColor:pal()[3],pointRadius:2,borderWidth:2,yAxisID:'y2',order:1},{type:'line',label:'Ausfälle (Anzahl)',data:hist.map(h=>h.defaults),borderColor:pal()[4],pointRadius:2,borderWidth:2,yAxisID:'y2',order:2}]},
   units:{y:'CHF',y2:'Anzahl Leasingverträge'},options:{scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true},y2:{position:'right',grid:{display:false}}}}});
- const KIND={bank:'Bank',dealer:'Händler'},shown=cons.slice().sort((a,b)=>b.start_year-a.start_year).slice(0,50);
+ const KIND={bank:'Bank',dealer:'Händler'},shown=cons.slice().sort((a,b)=>b.start_year-a.start_year);
  $('#ba-leasing-table').innerHTML='<thead><tr><th>Firma</th><th>Leasinggeber</th><th>Art</th><th>Typ</th><th class="num">Preis</th><th class="num">Start (Jahr)</th><th class="num">Laufzeit (Jahre)</th><th class="num">Zins</th><th>Status</th></tr></thead><tbody>'+(shown.length?shown.map(c=>`<tr class="click" data-firm="${esc(c.firm)}"><td>${actorLabel(c.firm)}</td><td>${esc(pretty(c.lessor))}</td><td>${esc(KIND[c.kind]||c.kind||'')}</td><td>${esc(c.type||'')}</td><td class="num" data-value="${c.price}">${chf(c.price)}</td><td class="num">${c.start_year}</td><td class="num">${c.years}</td><td class="num" data-value="${c.rate==null?'':c.rate*100}">${pct(c.rate)}</td><td>${esc(c.status||'')}</td></tr>`).join(''):`<tr><td colspan="9">${empty('Keine Leasingverträge im Zeitraum.')}</td></tr>`)+'</tbody>';
  wireFirmLinks($('#ba-leasing-table'))}
 const pdRows=()=>((D.profit_distribution&&D.profit_distribution.rows)||[]);
@@ -1103,6 +1112,8 @@ function render(){destroy();VIEWS[S.tab]()}
 showTab(location.hash.slice(1)||'overview');viewHistory.push(viewSnapshot());viewIndex=0;viewReady=true;history.replaceState({dashboardView:0},'', '#'+S.tab);history.scrollRestoration='manual';backState();
 __SEARCH__
 __TABLE_FILTERS__
+__EXPORT__
+installExports();
 __STOCK_COMPARE__
 __ETFS__
 __RND__

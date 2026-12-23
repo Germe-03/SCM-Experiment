@@ -115,7 +115,7 @@ if(typeof chart==='function'){const baseChart=chart;chart=function(id,cfg){if(id
 var hgPopupCharts=[];
 var hgPopupScroll=null;
 function hgPopupClose(){hgPopupCharts.forEach(c=>{try{c.destroy()}catch(e){}});hgPopupCharts=[];const m=document.getElementById('hg-popup');if(m)m.remove();if(hgPopupScroll){document.documentElement.style.overflow=hgPopupScroll[0];document.body.style.overflow=hgPopupScroll[1];hgPopupScroll=null}}
-function hgPopupChart(id,cfg){const el=document.getElementById(id);if(!el||!window.Chart)return;const c=new Chart(el,cfg);hgPopupCharts.push(c)}
+function hgPopupChart(id,cfg){const el=document.getElementById(id);if(!el)return;const c=window.Chart?new Chart(el,cfg):offlineChart(el,cfg);hgPopupCharts.push(c)}
 function openHoldingPopup(hid){
  hgPopupClose();
  const g=(D.holding_groups||[]).find(x=>String(x.holding)===String(hid));if(!g)return;
