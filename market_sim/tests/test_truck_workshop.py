@@ -209,3 +209,18 @@ def test_fleet_history_has_kind():
         "service_contracts",
     }
     assert all(required.issubset(row) for row in trucks.dealer_history)
+
+
+def test_unsold_new_trucks_go_abroad_at_a_discount():
+    runner, state, trucks = make()
+    dealer = trucks.dealers[sorted(trucks.dealers)[0]]
+    truck = Truck(id="n1", type="klein", owner=dealer.id, cost_basis=500.0, stock_since=1)
+    dealer.stock_new["klein"] = [truck]
+    state.year = 1 + trucks.STOCK_MAX_YEARS + 1
+
+    trucks.finish_year_end(runner, state)
+
+    assert truck not in dealer.stock_new["klein"]
+    assert any(e["event"] == "truck_cleared" and e["firm"] == dealer.id for e in state.events)
+    row = next(r for r in reversed(trucks.dealer_history) if r["dealer"] == dealer.id)
+    assert row["revenue"] == pytest.approx(0.6 * trucks.list_price(runner.env, "klein"), rel=0.01)

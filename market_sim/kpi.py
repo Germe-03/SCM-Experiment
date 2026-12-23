@@ -156,6 +156,12 @@ class SystemKPIs(BaseModel):
     share_spirits: float = 0.0
     share_softdrinks: float = 0.0
     share_water: float = 0.0
+    # What consumers would have liked, whatever was on the shelves (shares of the units).
+    wanted_beer: float = 0.0
+    wanted_wine: float = 0.0
+    wanted_spirits: float = 0.0
+    wanted_softdrinks: float = 0.0
+    wanted_water: float = 0.0
     transport_cost: float = 0.0
     damaged_units: int = 0
     expansions: int = 0

@@ -108,7 +108,7 @@ def _group_vehicle_events(events, start):
     counts = {}
     rows = []
     for row in events[start:]:
-        if row["event"] in ("truck_bought", "truck_repaired", "truck_scrapped", "loan_granted",
+        if row["event"] in ("truck_bought", "truck_repaired", "truck_scrapped", "truck_cleared", "loan_granted",
                             "lease_started", "lease_ended", "lease_transferred", "lease_default"):
             key = tuple(row[k] for k in ("year", "day", "firm", "event", "details"))
             counts[key] = counts.get(key, 0) + 1
@@ -620,7 +620,8 @@ class SimulationRunner:
                 continue
             strategy = self.policies[firm.id].decide_annual(
                 firm, previous.get(firm.id), self.config,
-                rival_price=rival_prices.get(firm.stage),
+                rival_price=rival_prices.get(firm.id, (None, None))[0],
+                rival_cost=rival_prices.get(firm.id, (None, None))[1],
             ).validate_for_config(self.config)
             self.strategies[firm.id] = strategy
             self._apply_annual(firm, strategy)
@@ -809,11 +810,14 @@ class SimulationRunner:
             })
         if self.env.brand_book is not None:
             self._last_brand_units = dict(self.env.brand_book.brand_units)
+            self._last_category_wanted = dict(self.env.brand_book.category_wanted)
             brand_rows, class_rows = self.env.brand_book.year_end(self.env, self.network, year + 1)
             state.brand_reports.extend(brand_rows)
             state.class_reports.extend(class_rows)
         self.decision_log.finish_year()
         self.region_reporter.finish_year(self, year + 1, summaries[-1])
+        if self.holdings is not None:
+            self.holdings.sell_in_need(self, state, year + 1)
         self._apply_bankruptcy(year + 1, state.events)
         system_kpis[-1] = system_kpis[-1].model_copy(update={
             "bankruptcies": len(self.exits) - exits_before,
@@ -1017,7 +1021,11 @@ class SimulationRunner:
             shares[book.brands[brand_id].category] = shares.get(book.brands[brand_id].category, 0.0) + sold / total
         exported = book.export_units
         book.export_units = 0
-        return {"export_units": exported, **{f"share_{c}": v for c, v in shares.items() if c in ("beer", "wine", "spirits", "softdrinks", "water")}}
+        known = ("beer", "wine", "spirits", "softdrinks", "water")
+        wishes = getattr(self, "_last_category_wanted", {})
+        wished = sum(wishes.values()) or 1
+        return {"export_units": exported, **{f"share_{c}": v for c, v in shares.items() if c in known},
+                **{f"wanted_{c}": v / wished for c, v in wishes.items() if c in known}}
 
     def _enter_market(self, state: RunState) -> None:
         """Draw exactly three numbers per stage, including disabled/full stages."""
@@ -1553,45 +1561,53 @@ class SimulationRunner:
                         "details": f"grösster Lieferant {before} → {top}",
                     })
                 state.main_supplier[firm.id] = top
-            episodes: list[list[int]] = []
+            episodes: list[list[int]] = []  # first day, last day, days above 95 %
             for index, value in enumerate(utilization[firm.id]):
                 if value <= 0.95:
                     continue
                 # Only a pause of at least 30 days below 95 % starts a new episode.
                 if episodes and index - episodes[-1][1] - 1 < 30:
                     episodes[-1][1] = index
+                    episodes[-1][2] += 1
                 else:
-                    episodes.append([index, index])
+                    episodes.append([index, index, 1])
             tails = state.__dict__.setdefault("capacity_tail", {})  # missing in old checkpoints
-            span, gap = tails.pop(firm.id, (0, 0))
+            span, gap, *full = tails.pop(firm.id, (0, 0, 0))
+            full = full[0] if full else span
             previous_end = -1
-            for start, end in episodes:
+            for start, end, days_full in episodes:
                 gap += start - previous_end - 1
                 continued = span > 0 and gap < 30
-                reported = continued and span >= 7
+                reported = continued and full >= 7
+                full = days_full + (full if continued else 0)
                 span = end - start + 1 + (span + gap if continued else 0)
                 previous_end, gap = end, 0
-                if span >= 7 and not reported:
+                if full >= 7 and not reported:
                     state.events.append({
                         "year": year, "day": start + 1, "firm": firm.id,
                         "event": "capacity_limit",
-                        "details": f"über 95 % ausgelastet während {span} Tagen",
+                        "details": (f"über 95 % ausgelastet während {span} Tagen" if full == span
+                                    else f"an {full} von {span} Tagen über 95 % ausgelastet"),
                     })
             gap += len(utilization[firm.id]) - previous_end - 1
             if span and gap < 30:
-                tails[firm.id] = (span, gap)
+                tails[firm.id] = (span, gap, full)
 
-    def _rival_prices(self, previous: dict[str, YearSummary]) -> dict[str, float]:
-        """Average last-year selling price of the still active firms per stage."""
-        prices: dict[str, float] = {}
-        for stage in STAGES:
-            values = [
-                previous[firm.id].avg_sell_price for firm in self.network.firms_in(stage)
-                if firm.id in previous and self.env.runtimes[firm.id].active
-            ]
-            if values:
-                prices[stage] = sum(values) / len(values)
-        return prices
+    def _rival_prices(self, previous: dict[str, YearSummary]) -> dict[str, tuple[float, float]]:
+        """Average last-year price and full cost of the other firms in the same market, per firm.
+
+        Producers compete within their category, stores with stores and restaurants with
+        restaurants. A firm without any rival has no entry and prices by its own costs.
+        """
+        markets: dict[tuple, dict[str, tuple[float, float]]] = {}
+        for firm in self._firms():
+            summary = previous.get(firm.id)
+            if summary is not None and summary.avg_sell_price > 0 and self.env.runtimes[firm.id].active:
+                market = (firm.stage, firm.category if firm.stage == "factory" else firm.channel)
+                cost = summary.avg_sell_price * (1 - summary.profit / summary.revenue) if summary.revenue > 0 else 0.0
+                markets.setdefault(market, {})[firm.id] = summary.avg_sell_price, cost
+        return {firm_id: tuple((sum(row[k] for row in rows.values()) - own[k]) / (len(rows) - 1) for k in (0, 1))
+                for rows in markets.values() if len(rows) > 1 for firm_id, own in rows.items()}
 
     def _financial_starts(self) -> dict[str, tuple[float, float]]:
         return {key: (runtime.revenue, runtime.profit) for key, runtime in self.env.runtimes.items()}

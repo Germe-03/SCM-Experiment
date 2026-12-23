@@ -133,6 +133,7 @@ class ResearchLab:
         if book is None:
             return "kein Markenmarkt"
         self._brands += 1
+        launch = book.launch_share(firm.id)
         brand_id = f"{firm.id}_rd{self._brands:02d}"
         category = project.adds_category if project.kind == "new_category" else firm.category
         style = "alkoholfrei" if project.kind == "alkoholfrei" else category
@@ -143,7 +144,7 @@ class ResearchLab:
             reputation = firm.reputation
             book.brands[brand_id] = Brand(brand_id, name,
                                           firm.id, positioning, reputation, traits, category, 0)
-            book.production_share[brand_id] = 1.0
+            book.production_share[brand_id] = launch
             return f"neue Marke {brand_id} ({CATEGORY_DE.get(category, category)})"
         if project.kind == "alkoholfrei":
             traits, positioning = ["alkoholfrei"], "standard"
@@ -156,5 +157,5 @@ class ResearchLab:
         reputation = min(1.0, firm.reputation + (project.effect if positioning == "premium" else 0.0))
         book.brands[brand_id] = Brand(brand_id, name, firm.id, positioning,
                                       reputation, traits, firm.category, maturation)
-        book.production_share[brand_id] = 1.0
+        book.production_share[brand_id] = launch
         return f"neue Marke {brand_id} ({', '.join(traits)})"

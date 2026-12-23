@@ -63,6 +63,7 @@ class PlayerPolicy(FirmPolicy):
         last_summary: YearSummary | None,
         config: MarketConfig,
         rival_price: float | None = None,
+        rival_cost: float | None = None,
     ) -> AnnualStrategy:
         """Build the annual strategy from player settings."""
         band = config.stage_prices[firm.stage]

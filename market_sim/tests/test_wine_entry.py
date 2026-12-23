@@ -112,3 +112,31 @@ def test_wine_forecast_respects_capacity_and_affordability(monkeypatch, affordab
 def test_wine_forecast_config_bounds(field, value):
     with pytest.raises(ValueError):
         CategoriesConfig(**{field: value})
+
+
+def _harvest(sales, stock, inventory):
+    runner, entrant = _wine_entrant()
+    env = runner.env
+    runtime = env.runtimes[entrant.id]
+    runtime.shipment_history, env.inventory_history[entrant.id] = sales, stock
+    runtime.inventory, runtime.maturing = inventory, []
+    for other in ("winery_01", "winery_02"):
+        env.runtimes[other].active = False
+    env.period = runner.config.categories.harvest_day
+    env._harvest_producer(entrant)
+    return sum(item[2] for item in runtime.maturing)
+
+
+def test_days_with_an_empty_cellar_do_not_lower_the_forecast(monkeypatch):
+    monkeypatch.setattr("random.Random.gauss", lambda self, mu, sd: mu)
+    full = _harvest([4] * 365, [100] * 365, 0)
+    assert full == round(4 * 365 * 1.1)
+    # Sold out for 100 days: the demand per day with stock counts.
+    assert _harvest([4] * 265 + [0] * 100, [100] * 265 + [0] * 100, 0) == pytest.approx(full, abs=2)
+
+
+def test_wine_left_in_the_cellar_reduces_the_next_harvest(monkeypatch):
+    monkeypatch.setattr("random.Random.gauss", lambda self, mu, sd: mu)
+    year = 4 * 365
+    assert _harvest([4] * 365, [100] * 365, year) == round(year * 1.1)  # sold before the new wine is ready
+    assert _harvest([4] * 365, [100] * 365, year + 500) == round(year * 1.1) - 500

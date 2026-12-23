@@ -63,7 +63,7 @@ def test_wine_is_pressed_at_harvest_and_released_after_maturing():
     env = runner.env
     winery = runner.network.firm("winery_02")
     runtime = env.runtimes[winery.id]
-    runtime.shipment_history = [10] * 365
+    runtime.shipment_history = [40] * 365  # sells more than the cellar holds
     env.period = 100
     assert env._harvest_producer(winery) is True
     queued = len(runtime.maturing)

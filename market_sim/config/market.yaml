@@ -412,6 +412,8 @@ policy:
   supplier_priority_boost: 50.0
   # Firms order what is missing per drink category; suppliers do not fill a gap with other drinks.
   order_by_category: true
+  # This share of a distributor's order follows the brands consumers ask for, the rest the supplier score.
+  brand_pull: 0.8
   # A supplier takes new orders for at most this many days of its capacity; the rest goes to the next best.
   supplier_max_wait_days: 3.0
 
@@ -482,7 +484,7 @@ categories:
     # Haushalte der erwachsenen Klassen läuft: age_tilt). Starke Saison, Wasser stabil und schwer (Fracht).
     - {name: softdrinks, value_factor: 0.7, relative_volume: 0.7, income_tilt: 0.93, alcoholic: false, season_amplitude: 0.12, age_tilt: {"18-34": 1.3, "35-64": 0.97, "65+": 0.55}, handling_weight: 0.85}
     - {name: water, value_factor: 0.5, relative_volume: 0.6, income_tilt: 0.98, alcoholic: false, season_amplitude: 0.03, age_tilt: {"18-34": 1.0, "35-64": 1.0, "65+": 1.0}, handling_weight: 1.0}
-  # Consumers switch to another category only when theirs is gone; score x this factor.
+  # Consumers take another category only when theirs is gone everywhere: this share of them.
   substitution: 0.5
   # Retail, wholesale and distribution grow to carry the extra wine and spirits volume.
   downstream_capacity_factor: 2.77

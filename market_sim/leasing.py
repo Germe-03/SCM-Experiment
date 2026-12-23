@@ -173,6 +173,8 @@ class LeasingBook:
         runtime = getattr(dealer, "rt", None)
         if runtime is not None and runtime.active:
             runtime.revenue = getattr(runtime, "revenue", 0.0) + max(0.0, profit)
+            if profit > 0 and hasattr(runtime, "sold_items"):
+                runtime.record_items(runtime.sold_items, "kunden", {"lastwagen": {"chf": profit, "units": 0}})
             runtime.fixed_cost += max(0.0, -profit)
             # Only principal is outside profit; do not count income/loss twice on recalculation.
             runtime.adjust_cash(amount - profit, reason)

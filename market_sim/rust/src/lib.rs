@@ -69,25 +69,24 @@ fn largest_remainder(total: i64, items: &[(f64, u32)], out: &mut Vec<i64>, rank:
 
 /// Scores of all pairs (store, brand) per preference profile; NaN = too expensive for the profile.
 #[no_mangle]
-pub unsafe extern "C" fn mk_scores(
-    pairs: usize, profiles: usize, brands: usize, stores: usize, cats: usize, slope: f64,
+pub unsafe extern "C" fn mk_pair_scores(
+    pairs: usize, profiles: usize, brands: usize, stores: usize, slope: f64,
     features: *const f64, // pairs x 6: price, price score, quality, brand rep., store rep., availability
-    cat: *const u32, brand: *const u32, store: *const u32,
+    brand: *const u32, store: *const u32,
     weights: *const f64, // profiles x 6: limit, price, quality, brand, store, availability
     age: *const u32,
     trend: *const f64, aware_brand: *const f64, // ages x brands
     aware_store: *const f64,                    // ages x stores
     catchment: *const f64,
-    scores: *mut f64, by_cat: *mut f64,
+    scores: *mut f64,
 ) {
     let ages = s(age, profiles);
     let n_ages = ages.iter().max().map_or(0, |a| *a as usize + 1);
     let (f, w) = (s(features, pairs * 6), s(weights, profiles * 6));
-    let (cat, brand, store) = (s(cat, pairs), s(brand, pairs), s(store, pairs));
+    let (brand, store) = (s(brand, pairs), s(store, pairs));
     let (trend, aware_brand) = (s(trend, n_ages * brands), s(aware_brand, n_ages * brands));
     let (aware_store, catchment) = (s(aware_store, n_ages * stores), s(catchment, stores));
-    let (scores, by_cat) = (m(scores, profiles * pairs), m(by_cat, profiles * cats));
-    by_cat.fill(0.0);
+    let scores = m(scores, profiles * pairs);
     for k in 0..profiles {
         let (w, a) = (&w[k * 6..k * 6 + 6], ages[k] as usize);
         for p in 0..pairs {
@@ -98,7 +97,6 @@ pub unsafe extern "C" fn mk_scores(
                 score *= trend[a * brands + b];
                 score *= aware_brand[a * brands + b] * aware_store[a * stores + st];
                 score *= catchment[st];
-                by_cat[k * cats + cat[p] as usize] += score;
                 score
             } else {
                 f64::NAN
@@ -108,53 +106,74 @@ pub unsafe extern "C" fn mk_scores(
 }
 
 /// One buying round: what every class wants per pair, and whole units per pair.
+/// `wish` is what the classes want per category today, `got` what the rounds before gave them; `switching` is the share of
+/// the buyers whose drink is gone that takes another one (see `category_needs` in brands.py).
 /// Returns the number of pairs with demand; `order` keeps the order in which Python meets them.
 #[no_mangle]
-pub unsafe extern "C" fn mk_round(
-    pairs: usize, classes: usize, profiles: usize, cats: usize, first: i32, sub: f64,
-    scores: *const f64, by_cat: *const f64, shares: *const f64, cat: *const u32,
-    profile: *const u32, unmet: *const i64, alive: *const u8,
+pub unsafe extern "C" fn mk_buy_round(
+    pairs: usize, classes: usize, profiles: usize, cats: usize, switching: f64,
+    scores: *const f64, shares: *const f64, cat: *const u32,
+    profile: *const u32, wish: *const f64, unmet: *const i64, got: *const i64, alive: *const u8,
     wants: *mut f64, order: *mut u32, units: *mut i64,
 ) -> usize {
-    let (scores, by_cat, shares) = (s(scores, profiles * pairs), s(by_cat, profiles * cats), s(shares, profiles * cats));
-    let (cat, profile, unmet, alive) = (s(cat, pairs), s(profile, classes), s(unmet, classes), s(alive, pairs));
+    let (scores, shares) = (s(scores, profiles * pairs), s(shares, profiles * cats));
+    let (cat, profile, alive) = (s(cat, pairs), s(profile, classes), s(alive, pairs));
+    let (wish, unmet, got) = (s(wish, classes * cats), s(unmet, classes), s(got, classes * cats));
     let (wants, order, units) = (m(wants, pairs * classes), m(order, pairs), m(units, pairs));
     wants.fill(f64::NAN);
+    // Score sum per profile and category still on the shelves.
+    let mut offers = vec![0.0f64; profiles * cats];
+    for k in 0..profiles {
+        for p in 0..pairs {
+            let value = scores[k * pairs + p];
+            if alive[p] != 0 && !value.is_nan() {
+                offers[k * cats + cat[p] as usize] += value;
+            }
+        }
+    }
     let mut seen = vec![false; pairs];
     let mut count = 0;
-    let mut weighted = vec![f64::NAN; pairs];
+    let mut need = vec![0.0f64; cats];
     for n in 0..classes {
         if unmet[n] <= 0 {
             continue;
         }
-        let (need, k) = (unmet[n] as f64, profile[n] as usize);
+        let k = profile[n] as usize;
         let row = &scores[k * pairs..(k + 1) * pairs];
-        let (share, total_cat) = (&shares[k * cats..(k + 1) * cats], &by_cat[k * cats..(k + 1) * cats]);
-        let total = if first != 0 {
-            0.0
-        } else {
-            for p in 0..pairs {
-                weighted[p] = if alive[p] != 0 { row[p] * (sub + (1.0 - sub) * share[cat[p] as usize]) } else { f64::NAN };
+        let (share, offer) = (&shares[k * cats..(k + 1) * cats], &offers[k * cats..(k + 1) * cats]);
+        let mut total = 0.0;
+        for c in 0..cats {
+            let open = wish[n * cats + c] - got[n * cats + c] as f64;
+            need[c] = if open > 0.0 { open } else { 0.0 };
+            total += need[c];
+        }
+        if !(total > 0.0) {
+            // Only rounding rests are left: follow the usual split.
+            need.copy_from_slice(share);
+            total = 1.0;
+        }
+        let (mut gone, mut reach) = (0.0, 0.0);
+        for c in 0..cats {
+            need[c] = need[c] * unmet[n] as f64 / total;
+            if offer[c] > 0.0 {
+                reach += share[c];
+            } else {
+                gone += need[c];
             }
-            py_sum(weighted.iter().copied().filter(|v| !v.is_nan()))
-        };
-        if first == 0 && !(total > 0.0) {
-            continue;
+        }
+        if switching > 0.0 && gone > 0.0 && reach > 0.0 {
+            for c in 0..cats {
+                if offer[c] > 0.0 {
+                    need[c] += switching * gone * share[c] / reach;
+                }
+            }
         }
         for p in 0..pairs {
-            let value = if first != 0 { row[p] } else { weighted[p] };
-            if value.is_nan() {
+            let c = cat[p] as usize;
+            if alive[p] == 0 || row[p].is_nan() || !(offer[c] > 0.0) {
                 continue;
             }
-            let c = cat[p] as usize;
-            let want = if first == 0 {
-                need * value / total
-            } else if total_cat[c] > 0.0 {
-                need * share[c] * value / total_cat[c]
-            } else {
-                continue;
-            };
-            wants[p * classes + n] = want;
+            wants[p * classes + n] = need[c] * row[p] / offer[c];
             if !seen[p] {
                 seen[p] = true;
                 order[count] = p as u32;

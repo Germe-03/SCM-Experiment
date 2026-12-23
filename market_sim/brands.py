@@ -58,6 +58,39 @@ def largest_remainder(total: int, weights: dict) -> dict:
     return result
 
 
+# First choice, two rounds for another brand or store of the same drink, last another drink.
+BUYING_ROUNDS = 4
+
+
+def category_needs(wish: dict[str, float], unmet: int, shares: dict[str, float], got: dict[str, int],
+                   offer: dict[str, float], switching: float) -> dict[str, float]:
+    """What a class still wants per category that is on the shelves (``offer`` > 0).
+
+    ``wish`` is what the class wants today, ``got`` what the rounds before gave it.
+    ``switching`` is the share of the buyers whose drink is gone that takes another one.
+    Same steps as in ``mk_buy_round`` in market_sim/rust.
+    """
+    need = {}
+    total = 0.0
+    for cat in shares:
+        need[cat] = max(0.0, wish[cat] - got.get(cat, 0))
+        total += need[cat]
+    if not total > 0:
+        need, total = dict(shares), 1.0  # only rounding rests are left: follow the usual split
+    gone = reach = 0.0
+    for cat, share in shares.items():
+        need[cat] = need[cat] * unmet / total
+        if offer[cat] > 0:
+            reach += share
+        else:
+            gone += need[cat]
+    if switching > 0 and gone > 0 and reach > 0:
+        for cat, share in shares.items():
+            if offer[cat] > 0:
+                need[cat] += switching * gone * share / reach
+    return need
+
+
 def share_among_classes(available: dict, wants: dict, totals: dict, unmet: dict) -> dict[object, dict]:
     """Whole units per (store, brand) and class; reduces ``unmet`` and returns only units somebody buys.
 
@@ -167,6 +200,8 @@ class BrandBook:
             if firm.stage == "factory" and not self.brands_of(firm.id):
                 self.add_brand_for(firm)
         self.production_share = {brand_id: 1.0 for brand_id in self.brands}
+        # Daily units consumers ask for per brand, slowly averaged.
+        self.brand_pull: dict[str, float] = {}
         units = config.unit_scale.real_units_per_sim_unit
         self.class_names = [c.name for c in config.consumers.classes]
         self.class_volume = {
@@ -195,6 +230,8 @@ class BrandBook:
         # Seasonal and law multiplier of today's demand per category (refreshed every day in fulfill).
         self.category_mult: dict[str, float] = {}
         self.retail_weight: dict[str, dict[str, float]] = {}
+        # Rounding rest per channel, class and category, carried to the next day (at most one unit).
+        self.wish_rest: dict[str, dict[str, dict[str, float]]] = {}
         self.export_units = 0
         # Phase 6: fear after a poisoning scandal lowers consumption of that category.
         self.fear: dict[str, float] = {}
@@ -548,8 +585,11 @@ class BrandBook:
     def reset_year(self) -> None:
         self.brand_units: dict[str, int] = {b: 0 for b in self.brands}
         self.brand_revenue: dict[str, float] = {b: 0.0 for b in self.brands}
+        # Units consumers would like per category, whatever is on the shelves.
+        self.category_wanted: dict[str, float] = dict.fromkeys(self.base_share, 0.0)
         # Units consumers asked for in the first round, also for empty shelves.
         self.brand_wanted: dict[str, int] = {b: 0 for b in self.brands}
+        self._wanted_mark: dict[str, int] = {}
         self.class_stats: dict[str, ClassStats] = {name: ClassStats() for name in self.class_names}
 
     def year_end(self, env: MarketEnvironment, network, year: int) -> tuple[list[dict], list[dict]]:
@@ -573,18 +613,7 @@ class BrandBook:
                 "quality": quality, "reputation": brand.reputation,
                 "awareness": self.awareness.get(brand_id, self.config.marketing.start_awareness),
             })
-        floor_share = self.cfg.production_share_floor
-        owners = {b.owner for b in self.brands.values()}
-        # Breweries brew what consumers asked for, so trends reach production.
-        for owner in owners:
-            own = self.brands_of(owner)
-            wanted = sum(self.brand_wanted.get(b, 0) for b in own)
-            for b in own:
-                share = self.brand_wanted.get(b, 0) / wanted if wanted else 1 / len(own)
-                self.production_share[b] = max(floor_share, share)
-        # Phase 26: brands whose use was stopped (patent infringement) are no longer produced.
-        for b in getattr(self, "stopped_brands", ()):
-            self.production_share[b] = 0.0
+        self._set_production_shares()
         class_rows = [{
             "year": year, "consumer_class": name, "demand": stats.demand, "bought": stats.bought,
             "persons": self.classes[name].persons,
@@ -657,6 +686,7 @@ class BrandBook:
                 home_demand[n] += round(max(0, missing) * spill)
         reference = max(1.0, sum(home_demand.values()) / len(stores))
         self._serve_group(env, stores, home_demand, requested, sold, capacity, reference, catchment)
+        self._follow_wishes(env)
         for name, units in demand_by_class.items():
             self.class_stats[name].demand += units
         return requested, sold, max(0, total_demand - sum(sold.values()))
@@ -714,6 +744,8 @@ class BrandBook:
             for age in {self.classes[n].age_group for n in self.class_names}:
                 cat_boost[age] = {c: sum(boost for trait, boost, ages in self.trend_boosts
                                          if trait == c and (not ages or age in ages)) for c in self.base_share}
+        wishes: dict[str, dict[str, float]] = {}
+        rest = self.wish_rest.setdefault(retailers[0].channel, {})
         if self.categories_on and fast.KERNEL is not None:
             found: dict[tuple, int] = {}
             rows, class_profile = [], {}
@@ -728,8 +760,10 @@ class BrandBook:
                     found[profile] = len(rows)
                     rows.append((weights, age, self.class_shares(cls, cat_boost.get(age, {}))))
                 class_profile[name] = found[profile]
-            fast.serve_group(self, env, pairs, rows, class_profile, demand_by_class, trend_mult, aware_mult,
-                             catchment, slope, requested, sold, capacity)
+                wishes[name] = self._category_wish(rest, name, demand_by_class[name], rows[found[profile]][2])
+            got = fast.serve_group(self, env, pairs, rows, class_profile, demand_by_class, wishes, trend_mult, aware_mult,
+                             catchment, slope, requested, sold, capacity, BUYING_ROUNDS)
+            self._keep_rest(rest, wishes, got)
             return
         # Classes with the same preferences share scores, but round their purchases separately.
         base_scores = {}
@@ -746,17 +780,16 @@ class BrandBook:
             if weights not in base_scores:
                 limit, wp, wq, wb, ws, wa = weights
                 base_scores[weights] = [
-                    (key, wp * p_score + wq * q + wb * brand_rep + ws * store_rep + wa * avail, cat)
-                    for key, (price, p_score, q, brand_rep, store_rep, avail, _, cat) in pairs.items()
+                    (key, wp * p_score + wq * q + wb * brand_rep + ws * store_rep + wa * avail)
+                    for key, (price, p_score, q, brand_rep, store_rep, avail, _, _) in pairs.items()
                     if price <= limit * (1 + slope * (brand_rep - 0.5))
                 ]
             if profile not in profiles:
                 mult = trend_mult.get(age)
                 aware = aware_mult.get(age)
-                shares = self.class_shares(cls, cat_boost.get(age, {})) if self.categories_on else {}
+                shares = self.class_shares(cls, cat_boost.get(age, {})) if self.categories_on else {"": 1.0}
                 scores = {}
-                by_cat = {}
-                for key, score, cat in base_scores[weights]:
+                for key, score in base_scores[weights]:
                     if mult:
                         score *= mult[key[1]]
                     if aware:
@@ -764,36 +797,33 @@ class BrandBook:
                     if catchment:
                         score *= catchment[key[0]]
                     scores[key] = score
-                    if self.categories_on:
-                        by_cat[cat] = by_cat.get(cat, 0.0) + score
-                profiles[profile] = scores, shares, by_cat
+                profiles[profile] = scores, shares
             class_scores[name] = profiles[profile]
+            wishes[name] = self._category_wish(rest, name, demand_by_class[name], profiles[profile][1])
         sub = self.cat_cfg.substitution
         unmet = dict(demand_by_class)
-        for round_index in range(4):
+        got: dict[str, dict[str, int]] = {name: {} for name in class_scores}
+        for round_index in range(BUYING_ROUNDS):
             # Fractional wants per class; small classes would otherwise always round
             # their few units onto the single best-scored store.
             wants = defaultdict(dict)
-            for name, (scores, shares, by_cat) in class_scores.items():
-                units = unmet[name]
-                if units <= 0:
+            offers: dict[int, dict[str, float]] = {}  # score sum per category still on the shelves
+            for name, (scores, shares) in class_scores.items():
+                if unmet[name] <= 0:
                     continue
-                if self.categories_on and round_index == 0:
-                    # Fixed need per category; a category without any offer waits for the spill rounds.
-                    for key, value in scores.items():
-                        cat = pairs[key][7]
-                        if by_cat[cat] > 0:
-                            wants[key][name] = units * shares[cat] * value / by_cat[cat]
-                else:
-                    if self.categories_on:
-                        weighted = {key: scores[key] * (sub + (1 - sub) * shares[pairs[key][7]])
-                                    for key in pairs if key in scores}
-                    else:
-                        weighted = {key: scores[key] for key in pairs if key in scores}
-                    total_score = sum(weighted.values())
-                    if total_score > 0:
-                        for key, value in weighted.items():
-                            wants[key][name] = units * value / total_score
+                offer = offers.get(id(scores))
+                if offer is None:
+                    offer = offers[id(scores)] = dict.fromkeys(shares, 0.0)
+                    for key in pairs:
+                        if key in scores:
+                            offer[pairs[key][7] if self.categories_on else ""] += scores[key]
+                need = category_needs(wishes[name], unmet[name], shares, got[name], offer,
+                                      sub if round_index == BUYING_ROUNDS - 1 else 0.0)
+                for key in pairs:
+                    if key in scores:
+                        cat = pairs[key][7] if self.categories_on else ""
+                        if offer[cat] > 0:
+                            wants[key][name] = need[cat] * scores[key] / offer[cat]
             pair_float: dict[tuple[str, str], float] = {}
             for key, takers in wants.items():
                 # Preserve the original sequence of floating-point additions.
@@ -810,16 +840,34 @@ class BrandBook:
             for key, takers in buyers.items():
                 brand_id = key[1]
                 category = self.brands[brand_id].category
-                for name, got in takers.items():
+                shelf = category if self.categories_on else ""
+                for name, units in takers.items():
+                    got[name][shelf] = got[name].get(shelf, 0) + units
                     stats = self.class_stats[name]
-                    stats.category_units[category] = stats.category_units.get(category, 0) + got
-                    stats.brand_units[brand_id] = stats.brand_units.get(brand_id, 0) + got
-                    stats.bought += got
-                    stats.spend += got * pairs[key][6]
+                    stats.category_units[category] = stats.category_units.get(category, 0) + units
+                    stats.brand_units[brand_id] = stats.brand_units.get(brand_id, 0) + units
+                    stats.bought += units
+                    stats.spend += units * pairs[key][6]
             pairs = {key: value for key, value in pairs.items()
                      if env.runtimes[key[0]].stock.get(key[1], 0) > 0 and sold[key[0]] < capacity[key[0]]}
             if not pairs or not any(unmet.values()):
                 break
+        self._keep_rest(rest, wishes, got)
+
+    def _category_wish(self, rest, name: str, units: int, shares: dict[str, float]) -> dict[str, float]:
+        """Today's units per category of a class, with the rounding rest of the day before."""
+        before = rest.get(name, {})
+        if self.categories_on:
+            for category, share in shares.items():
+                self.category_wanted[category] += units * share
+        return {category: units * share + before.get(category, 0.0) for category, share in shares.items()}
+
+    def _keep_rest(self, rest, wishes, got) -> None:
+        """Sales are whole units; without the rest small categories would sell too much."""
+        for name, wish in wishes.items():
+            bought = got.get(name, {})
+            rest[name] = {category: max(-1.0, min(1.0, units - bought.get(category, 0)))
+                          for category, units in wish.items()}
 
     def _note_wanted(self, per_pair, requested) -> None:
         """Remember what the first round asked for, also where the shelf was empty."""
@@ -834,6 +882,38 @@ class BrandBook:
             store[c] = store.get(c, 0.0) + units
         if self.categories_on:
             self._update_weights(cat_total, cat_retail)
+
+    def _follow_wishes(self, env) -> None:
+        """Once a day average the brand wishes; once a month producers adjust their brand mix."""
+        alpha = 0.02
+        total = self.brand_wanted
+        for brand_id in self.brands:
+            wanted = total.get(brand_id, 0)
+            today = wanted - self._wanted_mark.get(brand_id, 0)
+            self._wanted_mark[brand_id] = wanted
+            old = self.brand_pull.get(brand_id)
+            self.brand_pull[brand_id] = today if old is None else (1 - alpha) * old + alpha * today
+        if env.period % 30 == 29:
+            self._set_production_shares()
+
+    def _set_production_shares(self) -> None:
+        """Breweries brew what consumers ask for, so trends and new brands reach production."""
+        own: dict[str, list[str]] = {}
+        for brand_id, brand in self.brands.items():
+            own.setdefault(brand.owner, []).append(brand_id)
+        for brands in own.values():
+            wanted = sum(self.brand_pull.get(b, 0.0) for b in brands)
+            for b in brands:
+                share = self.brand_pull.get(b, 0.0) / wanted if wanted else 1 / len(brands)
+                self.production_share[b] = max(self.cfg.production_share_floor, share)
+        # Phase 26: brands whose use was stopped (patent infringement) are no longer produced.
+        for b in getattr(self, "stopped_brands", ()):
+            self.production_share[b] = 0.0
+
+    def launch_share(self, owner: str) -> float:
+        """Production weight of a brand nobody knows yet: half of an average brand of its owner."""
+        shares = [self.production_share.get(b, 1.0) for b in self.brands_of(owner) if self.production_share.get(b, 1.0) > 0]
+        return 0.5 * sum(shares) / len(shares) if shares else 1.0
 
     def _update_weights(self, cat_total, cat_retail, alpha: float = 0.02) -> None:
         """Slowly follow what consumers ask for, market-wide and per store."""

@@ -42,6 +42,7 @@ class FirmPolicy:
     def decide_annual(
         self, firm: Firm, last_summary: "YearSummary | None", config: MarketConfig,
         rival_price: float | None = None,
+        rival_cost: float | None = None,
     ) -> AnnualStrategy:
         preset = self._PRESETS.get(firm.behaviour, self._PRESETS["standard"])
         price_position, wage, rnd, quality, priority, stock, risk, hires, overtime = preset
@@ -145,7 +146,12 @@ class FirmPolicy:
                 # Hohe Kosten pro Flasche wegen tiefer Auslastung: nicht über die Konkurrenz hinaus erhöhen,
                 # sonst verliert die Firma noch mehr Kunden (Spirale). Dann lieber Menge zurückgewinnen.
                 if rival_price is not None and last_summary.capacity_utilization < 0.7:
-                    floor = min(floor, rival_price)
+                    # Treffen die Kosten die ganze Branche (z.B. eine Steuer), ziehen alle nach, schrittweise.
+                    ceiling = rival_price
+                    if rival_cost is not None and rival_cost > rival_price:
+                        ceiling = max(rival_price, min(rival_cost * (1 + margin),
+                                                       current * (1 + adaptive.max_pass_through)))
+                    floor = min(floor, ceiling)
                 if floor > base:
                     base = max(band_low, min(band_high, floor))
             if weak_service:

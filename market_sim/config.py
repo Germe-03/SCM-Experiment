@@ -308,6 +308,8 @@ class PolicyConfig(ConfigModel):
     max_backlog_days: float | None = Field(default=None, gt=0)
     # Compare stock and need per category when ordering and delivering (only with categories).
     order_by_category: bool = False
+    # Share of a distributor's order that follows the brands consumers ask for; the rest goes by supplier score.
+    brand_pull: float = Field(default=0.0, ge=0, le=1)
     # Orders beyond this many days of a supplier's capacity go to the next best one (None: they queue).
     supplier_max_wait_days: float | None = Field(default=None, gt=0)
 
@@ -328,6 +330,8 @@ class AdaptiveStrategyConfig(ConfigModel):
     # Preisuntergrenze: Eine Firma setzt ihren Preis nicht unter die Vollkosten pro Flasche des Vorjahres
     # mal (1 + Marge). None = keine Untergrenze (früheres Verhalten).
     cost_floor_margin: float | None = Field(default=None, ge=0, le=1)
+    # Yearly price rise when costs hit the whole market and rivals lose money, too.
+    max_pass_through: float = Field(default=0.10, ge=0)
     share_loss_trigger: float = Field(default=0.01, ge=0)
     max_price_step_fraction: float = Field(default=0.0, ge=0, le=0.5)
 
@@ -701,6 +705,8 @@ class CategoriesConfig(ConfigModel):
     yield_sd: float = Field(default=0.15, ge=0)
     vintage_quality_slope: float = Field(default=0.3, ge=0)
     wine_forecast_buffer: float = Field(default=1.1, gt=0)
+    # Sales of days with stock are scaled up to a full year by at most this factor.
+    wine_stockout_correction: float = Field(default=2.0, ge=1)
     wine_forecast_floor_share: float = Field(default=0.6, ge=0, le=1)
     wine_entrant_utilization: float = Field(default=0.5, ge=0, le=1)
     fx_start: float = Field(default=1.0, gt=0)
@@ -998,6 +1004,8 @@ class TrucksConfig(ConfigModel):
     dealer_margin: tuple[float, float] = (0.10, 0.20)
     dealer_used_margin: float = Field(default=0.10, ge=0)
     dealer_storage_rate: float = Field(default=0.02, ge=0)
+    # New trucks nobody bought for years go abroad at this share of the list price.
+    dealer_clearance_price: float = Field(default=0.6, ge=0, le=1)
     dealer_operating_cost: float = Field(default=400_000.0, ge=0)
     dealer_entry_probability: float = Field(default=0.25, ge=0, le=1)
     dealer_exit_loss_years: int = Field(default=3, ge=1)
@@ -1205,6 +1213,11 @@ class HoldingsConfig(ConfigModel):
     profit_multiple: float = Field(default=4.0, ge=0)
     payout_ratio: float = Field(default=0.5, ge=0, le=1)
     sell_after_loss_years: int = Field(default=2, ge=1)
+    # Credit for a stake is at most this many years of the buyer's own profit.
+    credit_profit_years: float = Field(default=2.0, ge=0)
+    # A loss-making firm that has used up this share of its credit limit sells its stakes, below market value.
+    need_credit_share: float = Field(default=0.6, ge=0, le=1)
+    need_discount: float = Field(default=0.10, ge=0, lt=1)
     # Phase 18: stakes below small_stake_limit are bought on the exchange through the owner's bank
     # (broker fee, shares in the bank's custody); larger stakes stay direct deals and may be credit-financed.
     via_bank: bool = False

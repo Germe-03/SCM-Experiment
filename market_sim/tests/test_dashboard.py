@@ -262,3 +262,8 @@ def test_dashboard_shows_bottlenecks(tmp_path):
     html = write_dashboard_html({"meta": {}}, tmp_path / "d.html").read_text(encoding="utf-8")
     assert "function bottleneckRows" in html and "__BOTTLENECKS__" not in html
     assert 'id="bn-grid"' in html and "renderBottlenecks();" in html
+
+
+def test_dashboard_compares_wishes_and_purchases(tmp_path):
+    html = write_dashboard_html({"meta": {}}, tmp_path / "d.html").read_text(encoding="utf-8")
+    assert 'id="mk-wish"' in html and "x['share_'+c]/x['wanted_'+c]" in html

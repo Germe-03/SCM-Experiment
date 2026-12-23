@@ -23,10 +23,11 @@ def _load():
         return None
     try:
         lib = ctypes.CDLL(str(LIBRARY))
-        lib.mk_scores.argtypes = [_SIZE] * 5 + [ctypes.c_double] + [_POINTER] * 12
-        lib.mk_scores.restype = None
-        lib.mk_round.argtypes = [_SIZE] * 4 + [ctypes.c_int32, ctypes.c_double] + [_POINTER] * 10
-        lib.mk_round.restype = _SIZE
+        # A changed signature gets a new name: an old library then falls back to Python.
+        lib.mk_pair_scores.argtypes = [_SIZE] * 4 + [ctypes.c_double] + [_POINTER] * 10
+        lib.mk_pair_scores.restype = None
+        lib.mk_buy_round.argtypes = [_SIZE] * 4 + [ctypes.c_double] + [_POINTER] * 11
+        lib.mk_buy_round.restype = _SIZE
         lib.mk_split.argtypes = [_SIZE] * 5 + [_POINTER] * 11
         lib.mk_split.restype = None
     except (OSError, AttributeError):
@@ -45,19 +46,19 @@ def _zeros(kind: str, count: int) -> array:
     return array(kind, bytes(array(kind).itemsize * count))
 
 
-def serve_group(book, env, pairs, profiles, class_profile, demand, trend, aware, catchment, slope,
-                requested, sold, capacity) -> None:
+def serve_group(book, env, pairs, profiles, class_profile, demand, wishes, trend, aware, catchment, slope,
+                requested, sold, capacity, rounds) -> dict[str, dict[str, int]]:
     """The buying rounds of ``BrandBook._serve_group``.
 
     ``pairs``: features per (store, brand), sorted by key. ``profiles``: list of (weights, age, shares).
-    ``class_profile``: profile number per class with demand. ``trend``/``aware``: multipliers per age.
+    ``class_profile``: profile number per class with demand. ``wishes``: units per class and category. ``trend``/``aware``: multipliers per age.
     """
     keys = list(pairs)
     n_pairs = len(keys)
     names = list(class_profile)
     n_classes = len(names)
     if not n_pairs or not n_classes:
-        return
+        return {}
     lib = KERNEL
     brands, stores = sorted({k[1] for k in keys}), list(dict.fromkeys(k[0] for k in keys))
     cats = list(book.base_share)
@@ -81,14 +82,15 @@ def serve_group(book, env, pairs, profiles, class_profile, demand, trend, aware,
     age_of = array("I", [ages.index(age) for _, age, _ in profiles])
     shares = array("d", [split[c] for _, _, split in profiles for c in cats])
     n_profiles, n_brands, n_cats = len(profiles), len(brands), len(cats)
-    scores, by_cat = _zeros("d", n_profiles * n_pairs), _zeros("d", n_profiles * n_cats)
-    lib.mk_scores(n_pairs, n_profiles, n_brands, len(stores), n_cats, slope, _at(features), _at(cat), _at(brand),
-                  _at(store), _at(weights), _at(age_of), _at(trend_values), _at(aware_brand), _at(aware_store),
-                  _at(near), _at(scores), _at(by_cat))
+    scores = _zeros("d", n_profiles * n_pairs)
+    lib.mk_pair_scores(n_pairs, n_profiles, n_brands, len(stores), slope, _at(features), _at(brand),
+                       _at(store), _at(weights), _at(age_of), _at(trend_values), _at(aware_brand), _at(aware_store),
+                       _at(near), _at(scores))
 
     stats = [book.class_stats[n] for n in names]
     profile = array("I", class_profile.values())
     unmet = array("q", [demand[n] for n in names])
+    wish = array("d", [wishes[n][c] for n in names for c in cats])
     bought, spend = array("q", [x.bought for x in stats]), array("d", [x.spend for x in stats])
     cat_units, brand_units = _zeros("q", n_classes * n_cats), _zeros("q", n_classes * n_brands)
     wants, order, units = _zeros("d", n_pairs * n_classes), _zeros("I", n_pairs), _zeros("q", n_pairs)
@@ -96,10 +98,10 @@ def serve_group(book, env, pairs, profiles, class_profile, demand, trend, aware,
     alive_view = (ctypes.c_uint8 * n_pairs).from_buffer(alive)
     position = {k: i for i, k in enumerate(keys)}
     sub = book.cat_cfg.substitution
-    for round_index in range(4):
-        count = lib.mk_round(n_pairs, n_classes, n_profiles, n_cats, round_index == 0, sub, _at(scores), _at(by_cat),
-                             _at(shares), _at(cat), _at(profile), _at(unmet), ctypes.addressof(alive_view),
-                             _at(wants), _at(order), _at(units))
+    for round_index in range(rounds):
+        count = lib.mk_buy_round(n_pairs, n_classes, n_profiles, n_cats, sub if round_index == rounds - 1 else 0.0,
+                                 _at(scores), _at(shares), _at(cat), _at(profile), _at(wish), _at(unmet),
+                                 _at(cat_units), ctypes.addressof(alive_view), _at(wants), _at(order), _at(units))
         per_pair = {keys[p]: u for p, u in zip(order[:count], units[:count])}
         if round_index == 0:
             book._note_wanted(per_pair, requested)
@@ -123,3 +125,4 @@ def serve_group(book, env, pairs, profiles, class_profile, demand, trend, aware,
             for name, got in zip(names_of, row):
                 if got:
                     target[name] = target.get(name, 0) + got
+    return {name: dict(zip(cats, cat_units[i * n_cats:(i + 1) * n_cats])) for i, name in enumerate(names)}

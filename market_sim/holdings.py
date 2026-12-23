@@ -50,6 +50,51 @@ class Holdings:
     def antitrust_partners(self, owner: str) -> list[str]:
         return [t for (o, t), s in self.stakes.items() if o == owner and s >= self.cfg.antitrust_stake]
 
+    def _sell(self, runner: SimulationRunner, state: RunState, owner: str, target: str, year: int,
+              discount: float = 0.0, reason: str = "") -> float:
+        """Sell a whole stake (small ones through the bank on the exchange) and return the proceeds."""
+        cfg, env = self.cfg, runner.env
+        share, o_rt = self.stakes[(owner, target)], env.runtimes[owner]
+        price = share * self.market_value(runner, state, target) * (1 - discount)
+        market = runner.stock_market
+        fee, bank_name = 0.0, None
+        if (cfg.via_bank and market is not None and market.price(target) is not None
+                and share < cfg.small_stake_limit):
+            fee, bank_id = self._broker(runner, owner, price)
+            bank_name = env.banking.banks[bank_id].name if bank_id is not None else None
+        o_rt.adjust_cash(price - fee, f"beteiligung_verkauft:{target}")
+        details = (f"verkauft {share:.0%} an {target} über {bank_name} an der Börse für {chf(price)}"
+                   if bank_name is not None else f"verkauft {share:.0%} an {target} für {chf(price)}")
+        del self.stakes[(owner, target)]
+        self.depot.pop((owner, target), None)
+        self.stats["stakes_sold"] += 1
+        self._log(year, owner, target, "stake_sold", share, price)
+        state.events.append({"year": year, "day": runner.config.simulation.days_per_year, "firm": owner,
+                             "event": "stake_sold", "details": details + reason})
+        return price - fee
+
+    def sell_in_need(self, runner: SimulationRunner, state: RunState, year: int) -> None:
+        """Firms close to their credit limit sell stakes, the most valuable first, before they go bankrupt."""
+        if not self.cfg.enabled:
+            return
+        env = runner.env
+        players = set(getattr(runner, "player_choices", {}) or {})  # players sell themselves
+        for owner in sorted({o for o, _ in self.stakes} - players):
+            rt = env.runtimes[owner]
+            summary = state.summaries[-1].get(owner)
+            if not rt.active or summary is None:
+                continue
+            limit = rt.credit_limit * (self.cfg.need_credit_share if summary.profit < 0 else 1.0)
+            if rt.cash >= -limit:
+                continue
+            values = {t: s * self.market_value(runner, state, t) for (o, t), s in self.stakes.items()
+                      if o == owner and env.runtimes[t].active}
+            for target in sorted(values, key=lambda t: (-values[t], t)):
+                if rt.cash >= 0:
+                    break
+                if values[target] > 0:
+                    self._sell(runner, state, owner, target, year, self.cfg.need_discount, ", weil Geld fehlt")
+
     def year_end(self, runner: SimulationRunner, state: RunState) -> None:
         cfg = self.cfg
         env = runner.env
@@ -88,25 +133,7 @@ class Holdings:
                 self.paid[(owner, target)] = self.paid.get((owner, target), 0.0) + dividend
                 self.stats["dividends"] += dividend
             elif t_rt.consecutive_loss_years >= cfg.sell_after_loss_years:
-                price = share * self.market_value(runner, state, target)
-                market = runner.stock_market
-                if (cfg.via_bank and market is not None and market.price(target) is not None
-                        and share < cfg.small_stake_limit):
-                    fee, bank_id = self._broker(runner, owner, price)
-                    o_rt.adjust_cash(price - fee, f"beteiligung_verkauft:{target}")
-                    bank_name = env.banking.banks[bank_id].name if bank_id is not None else None
-                    details = (f"verkauft {share:.0%} an {target} über {bank_name} an der Börse "
-                               f"für {chf(price)}" if bank_name is not None
-                               else f"verkauft {share:.0%} an {target} für {chf(price)}")
-                else:
-                    o_rt.adjust_cash(price, f"beteiligung_verkauft:{target}")
-                    details = f"verkauft {share:.0%} an {target} für {chf(price)}"
-                del self.stakes[(owner, target)]
-                self.depot.pop((owner, target), None)
-                self.stats["stakes_sold"] += 1
-                self._log(year, owner, target, "stake_sold", share, price)
-                state.events.append({"year": year, "day": day, "firm": owner, "event": "stake_sold",
-                                     "details": details})
+                self._sell(runner, state, owner, target, year)
         # New stakes: rich, profitable firms buy into profitable firms they do not own yet.
         players = set(getattr(runner, "player_choices", {}) or {})  # never automatic owners or targets
         candidates = [f for f in list(runner._firms()) + dealers if env.runtimes[f.id].active and f.id in summaries
@@ -162,10 +189,13 @@ class Holdings:
                          if cfg.via_bank else share * self.value(runner, state, target.id))
                 credit_financed = False
                 if cfg.via_bank:
-                    if o_rt.cash < cfg.cash_cover * price:
-                        if not (o_rt.cash < price and env.can_spend(owner.id, price)):
+                    # Part of the cash stays for the daily business, credit covers the rest. The own
+                    # profit must be able to pay that credit back within a few years.
+                    missing = price - o_rt.cash / max(1.0, cfg.cash_cover)
+                    if missing > 0:
+                        if missing > cfg.credit_profit_years * summaries[owner.id].profit:
                             continue
-                        credit_financed = True
+                        credit_financed = price > o_rt.cash
                     if not env.can_spend(owner.id, price):
                         continue
                 else:

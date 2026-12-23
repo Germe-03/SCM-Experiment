@@ -1084,13 +1084,31 @@ class MarketEnvironment:
             units = self.config.unit_scale.real_units_per_sim_unit
             lead_times = {c.id: geo.km(c, firm) / geo.cfg.km_per_lead_day for c in candidates}
             delivered = {c.id: c.sell_price + geo.unit_transport_cost(c, firm) / units for c in candidates}
-        return split_order(
-            firm, candidates, quantity, weights,
+        pulled = self._pulled_units(firm, candidates, quantity)
+        result = split_order(
+            firm, candidates, quantity - sum(pulled.values()), weights,
             lead_times, self.config.policy.concentration,
             active_firm_ids=None,
             priority_boost=self.config.policy.supplier_priority_boost,
             delivered_prices=delivered,
         )
+        for supplier_id, units in pulled.items():
+            result[supplier_id] += units
+        return result
+
+    def _pulled_units(self, firm: Firm, candidates: list[Firm], quantity: int) -> dict[str, int]:
+        """The part of a distributor's order that follows the brands consumers ask for."""
+        share = self.config.policy.brand_pull
+        if not share or firm.stage != "distributor" or self.brand_book is None or firm.id in self.player_choices:
+            return {}
+        ids = {candidate.id for candidate in candidates}
+        category = candidates[0].category
+        pull = dict.fromkeys(sorted(ids), 0.0)
+        for brand_id, units in self.brand_book.brand_pull.items():
+            brand = self.brand_book.brands.get(brand_id)
+            if brand is not None and brand.owner in ids and brand.category == category:
+                pull[brand.owner] += units
+        return largest_remainder(round(share * quantity), pull) if sum(pull.values()) > 0 else {}
 
     def stock_by_category(self, firm_id: str) -> dict[str, int]:
         """Units in stock per category (brand stock summed by brand category)."""
@@ -1222,8 +1240,12 @@ class MarketEnvironment:
         if self.period % days != min(cfg.harvest_day, days - 1):
             return True
         runtime = self.runtimes[firm.id]
-        # Forecast from what was actually delivered; order books overstate demand.
+        # Forecast from what was actually delivered; order books overstate demand. Days with an
+        # empty cellar say nothing about demand, so the days with wine in stock are scaled up.
         delivered = sum(runtime.shipment_history[-days:])
+        stocked = sum(1 for stock in self.inventory_history[firm.id][-days:] if stock > 0)
+        if stocked:
+            delivered *= min(cfg.wine_stockout_correction, days / stocked)
         wineries = [
             self.runtimes[f.id] for f in self.network.firms_in("factory")
             if f.category == "wine" and not f.importer and self.runtimes[f.id].active
@@ -1235,7 +1257,11 @@ class MarketEnvironment:
                  if yearly_demand > 0 else cfg.wine_entrant_utilization * capacity)
         forecast = max(delivered, floor)
         yield_factor = max(0.3, self._wine_rng.gauss(1.0, cfg.yield_sd))
-        batch = round(min(capacity, forecast * cfg.wine_forecast_buffer) * yield_factor)
+        # This vintage is sold in the year after it has matured, together with the wine left by then.
+        ageing = max((book.brands[b].maturation_days for b in book.brands_of(firm.id)), default=0) / 365
+        cellar = runtime.inventory + sum(item[2] for item in runtime.maturing)
+        planned = forecast * cfg.wine_forecast_buffer - max(0.0, cellar - forecast * ageing)
+        batch = round(max(0.0, min(capacity, planned)) * yield_factor)
         batch = self.affordable_units(firm.id, batch, self.unit_production_cost(firm))
         self._book_production(firm, runtime, batch * self.unit_production_cost(firm, batch))
         self._record_electricity(firm, batch, self.unit_production_cost(firm))

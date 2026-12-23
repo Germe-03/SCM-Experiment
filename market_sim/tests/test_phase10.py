@@ -88,3 +88,45 @@ def test_minimum_wage_lifts_low_wages():
     runner.laws.apply_yearly(runner)
     floor = runner.laws.minimum_wage * runner.long_run.price_index
     assert all(f.wage_level >= floor - 1e-9 for f in runner._firms() if runner.env.runtimes[f.id].active)
+
+
+def _with_summary(state, firm_id, **values):
+    old = state.summaries[-1][firm_id]
+    state.summaries[-1][firm_id] = old.__class__(**{**old.__dict__, **values})
+
+
+def test_firm_in_need_sells_its_stakes_before_going_bankrupt():
+    runner, state = _runner(years=2)
+    h, rt = runner.holdings, runner.env.runtimes["wholesaler_01"]
+    h.market_value = lambda *_: 1e9
+    h.stakes = {("wholesaler_01", "wholesaler_02"): 0.3, ("wholesaler_01", "factory_01"): 0.2}
+    _with_summary(state, "wholesaler_01", profit=-1.0)
+    rt.cash = -0.5 * rt.credit_limit
+    h.sell_in_need(runner, state, 2)
+    assert len(h.stakes) == 2  # enough credit left
+    rt.cash = -1.01 * rt.credit_limit
+    before = rt.cash
+    h.sell_in_need(runner, state, 2)
+    assert ("wholesaler_01", "wholesaler_02") not in h.stakes  # the most valuable one goes first
+    assert rt.cash >= before + 0.9 * 0.3 * 1e9 - 1
+    assert "weil Geld fehlt" in state.events[-1]["details"]
+
+
+def test_stakes_on_credit_must_fit_the_own_profit():
+    def buys(profit):
+        runner, state = _runner(years=2)
+        h, owner = runner.holdings, "wholesaler_01"
+        for firm_id in state.summaries[-1]:
+            _with_summary(state, firm_id, profit=-1.0)
+        _with_summary(state, owner, profit=profit)
+        _with_summary(state, "factory_01", profit=1.0)
+        h.stakes, h.cfg.buy_probability = {}, 1.0
+        h.market_value = lambda *_: 1e9
+        h.cfg.min_stake, h.cfg.max_stake = 0.2, 0.2
+        runner.env.can_spend = lambda *_: True
+        runner.env.runtimes[owner].cash = 1e8
+        h.year_end(runner, state)
+        return (owner, "factory_01") in h.stakes
+    # The stake costs 240 m: half of the 100 m cash is free, credit has to cover 190 m.
+    assert not buys(9e7)
+    assert buys(1e8)

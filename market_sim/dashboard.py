@@ -197,6 +197,7 @@ body:has(dialog[open]){overflow:hidden}
 <section role="tabpanel" id="tab-market">
  <h2>Markt &amp; Kunden</h2><p class="lead">Kategorien, Marken, Kundenklassen und das Umfeld (Teuerung, Bevölkerung, Wechselkurs, Trends).</p>
  <div class="grid">
+  <div class="card wide" id="mk-wish-card"><h3>Gewünscht und gekauft</h3><p class="hint">Gekaufte Menge im Verhältnis zum Wunsch der Kunden. Unter 100 %: Das Getränk fehlte im Regal oder war zu teuer. Über 100 %: Kunden nahmen es als Ersatz.</p><div class="chart"><canvas id="mk-wish"></canvas></div></div>
   <div class="card"><h3>Marktanteil der Marken</h3><p class="hint">Die acht grössten Marken am Ende des Zeitraums, der Rest als «Übrige».</p><div class="chart"><canvas id="mk-brand-share"></canvas></div></div>
   <div class="card"><h3>Reputation der Marken</h3><div class="chart"><canvas id="mk-brand-rep"></canvas></div></div>
   <div class="card"><h3>Teuerung und Bevölkerung</h3><div class="chart"><canvas id="mk-index"></canvas></div></div>
@@ -639,6 +640,8 @@ function renderMarket(){renderPhase10Market();const rows=(D.brands||[]).filter(r
   shareSets.push({label:'Übrige',data:yrs.map(y=>1-top.reduce((a,id)=>a+(val(y,id,'market_share')||0),0)),borderColor:css('--muted'),backgroundColor:css('--muted')+'33',fill:'stack',pointRadius:0});
   chart('mk-brand-share',{type:'line',data:{labels:yrs,datasets:shareSets},options:{scales:{y:{stacked:true,min:0,max:1,...fmtAxis('pct')}}}});
   chart('mk-brand-rep',{type:'line',data:{labels:yrs,datasets:top.map((id,i)=>({label:nm(id),data:yrs.map(y=>val(y,id,'reputation')),borderColor:pal()[i],pointRadius:0,borderWidth:2}))},options:{scales:{y:fmtAxis('pct')}}})}
+ const wished=sys().some(x=>x.wanted_beer>0);document.getElementById('mk-wish-card').hidden=!wished;
+ if(wished)lines('mk-wish',Object.keys(CAT).map(c=>({label:CAT[c],get:x=>x['wanted_'+c]>0?x['share_'+c]/x['wanted_'+c]:null,color:catColor()[c]})),{fmt:'pct'});
  lines('mk-index',[{label:'Preisindex',get:x=>x.price_index},{label:'Bevölkerung',get:x=>x.population_index}]);
  lines('mk-fx',[{label:'CHF pro EUR',get:x=>x.fx_rate},{label:'Export (Einheiten)',get:x=>x.export_units,axis:'y2'}]);
  const cls=(D.classes||[]).filter(r=>inRange(r.year));
@@ -995,7 +998,7 @@ const EVENT_THEMES={
  'Übernahmen & Holdings':['takeover','takeover_blocked','breakup','spin_off','merger','merger_formed','merger_blocked','holding_formed','holding_acquisition','holding_sweep','holding_cover','holding_no_cover','holding_request','holding_sold','holding_takeover','holding_dissolved','holding_daughter_lost'],
  'Finanzen & Banken':['account_opened','bank_payout','bank_entry','bank_failed','bank_switched','policy_rate_changed','policy_rate_emergency','credit_rejected','loan_granted','lease_started','lease_ended','lease_default','lease_transferred'],
  'Börse':['exchange_opened','listed','delisted','stock_crash','stake_bought','stake_sold','stake_lost'],
- 'Transport':['transport_switch','carrier_switch','post_tariff','post_capacity','courier_entry','courier_bankrupt','courier_takeover','courier_takeover_blocked','courier_region_closed','courier_region_opened','truck_serviced','service_contract_free','carrier_truck_bought','truck_bought','truck_sold_used','truck_returned','truck_repaired','truck_scrapped','truck_dealer_entry','truck_dealer_exit'],
+ 'Transport':['transport_switch','carrier_switch','post_tariff','post_capacity','courier_entry','courier_bankrupt','courier_takeover','courier_takeover_blocked','courier_region_closed','courier_region_opened','truck_serviced','service_contract_free','carrier_truck_bought','truck_bought','truck_sold_used','truck_returned','truck_repaired','truck_scrapped','truck_cleared','truck_dealer_entry','truck_dealer_exit'],
  'Forschung':['rnd_started','rnd_success','rnd_failure','rnd_implemented','rnd_inherited','patent_granted','patent_expired'],
  'Staat & Recht':['law_enacted','offence_detected','bundesbeitrag'],
  'Schocks':['heat_summer','harvest_failure','recall','recession','raw_material_shortage','cost_shock','wage_push','poisoning']

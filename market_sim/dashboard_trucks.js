@@ -1,5 +1,5 @@
 // Phase 53: Lastwagen, Occasionen und Händler im Reiter Kuriere.
-Object.assign(EVENT,{truck_bought:'Lastwagen gekauft',truck_sold_used:'Occasion verkauft',truck_repaired:'Lastwagen repariert',truck_scrapped:'Totalschaden / Entsorgung',truck_dealer_entry:'Neuer Lastwagenhändler',truck_dealer_exit:'Lastwagenhändler gibt auf',policy_rate_emergency:'Leitzins: ausserordentlicher Eingriff',rnd_inherited:'Forschungsstand übernommen',strategy_change:'Neu eingestuft'});
+Object.assign(EVENT,{truck_bought:'Lastwagen gekauft',truck_sold_used:'Occasion verkauft',truck_repaired:'Lastwagen repariert',truck_scrapped:'Totalschaden / Entsorgung',truck_cleared:'Ladenhüter ins Ausland verkauft',truck_dealer_entry:'Neuer Lastwagenhändler',truck_dealer_exit:'Lastwagenhändler gibt auf',policy_rate_emergency:'Leitzins: ausserordentlicher Eingriff',rnd_inherited:'Forschungsstand übernommen',strategy_change:'Neu eingestuft'});
 function renderTrucks(){
  const box=document.getElementById('trucks-box');if(!box)return;
  const T=D.trucks||{};

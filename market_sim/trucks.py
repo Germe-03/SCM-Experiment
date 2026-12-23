@@ -737,8 +737,16 @@ class TruckMarket:
         mean_sales = sum(d.sold_new_year for d in active) / len(active) if active else 0.0
         lo, hi = cfg.dealer_margin
         for dealer in active:
-            # Stock that stays too long is scrapped (write-off at the purchase price plus disposal cost).
-            for pile in [dealer.stock_used] + list(dealer.stock_new.values()):
+            # Stock that stays too long: new trucks go abroad at a discount, used ones are scrapped
+            # (write-off at the purchase price plus disposal cost).
+            for pile in dealer.stock_new.values():
+                for truck in [t for t in pile if state.year - t.stock_since > self.STOCK_MAX_YEARS]:
+                    pile.remove(truck)
+                    price = cfg.dealer_clearance_price * self.list_price(env, truck.type)
+                    dealer.sell_stock(price, truck.cost_basis)
+                    self._event(state, dealer.id, "truck_cleared",
+                                f"{self.types[truck.type].label} ins Ausland verkauft für {chf(price)}")
+            for pile in [dealer.stock_used]:
                 for truck in [t for t in pile if state.year - t.stock_since > self.STOCK_MAX_YEARS]:
                     pile.remove(truck)
                     dealer.sell_stock(0.0, truck.cost_basis)
