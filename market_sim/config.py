@@ -1114,6 +1114,8 @@ class StockMarketConfig(ConfigModel):
     tradable_from_year: int = Field(default=5, ge=1)
     shares_per_firm: int = Field(default=1_000_000, gt=0)
     base_multiple: float = Field(default=8.0, gt=0)
+    # Expected yearly profit as a share of the starting cash until the first annual statement is out.
+    first_year_return: float = Field(default=0.0, ge=0)
     rate_sensitivity: float = Field(default=10.0, ge=0)
     min_multiple: float = Field(default=3.0, gt=0)
     max_multiple: float = Field(default=15.0, gt=0)

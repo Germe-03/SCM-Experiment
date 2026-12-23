@@ -218,3 +218,28 @@ def test_book_value_uses_cash_and_capacity():
     fid = sorted(sm.listed)[0]
 
     assert sm.prices[fid] > 0
+
+
+def test_first_year_values_expected_profit_not_only_cash():
+    runner, _ = build_runner(days_per_year=4)
+    state = runner.start()
+    sm = runner.stock_market
+    fid, rt = next((fid, rt) for fid, rt in runner.env.runtimes.items() if rt.active)
+
+    at_start = sm.fundamental(runner, state, fid)
+    assert at_start > 3 * rt.cash
+    sm._year_progress = 1.0
+    assert sm.fundamental(runner, state, fid) == pytest.approx(max(0.0, rt.cash))
+
+    state.summaries = [{fid: types.SimpleNamespace(profit=1_000.0)}]
+    sm._year_progress = 0.0
+    assert sm.fundamental(runner, state, fid) < at_start
+
+
+def test_first_year_expectation_leaves_the_game_alone():
+    runner, _ = build_runner(days_per_year=4)
+    state = runner.start()
+    fid, rt = next((fid, rt) for fid, rt in runner.env.runtimes.items() if rt.active)
+    runner.player_choices = {fid: types.SimpleNamespace(listing=None)}
+
+    assert runner.stock_market.fundamental(runner, state, fid) == pytest.approx(rt.cash)

@@ -31,6 +31,7 @@ class StockMarket:
         self.index = self.cfg.index_base
         self._divisor: float | None = None
         self._event_pos = 0
+        self._year_progress = 0.0
         self.stats = {"listings": 0, "delistings": 0}
         self.etfs = EtfBook(self.cfg) if self.cfg.etfs_enabled else None
 
@@ -49,6 +50,11 @@ class StockMarket:
         else:
             profits = [s[owner].profit for s in state.summaries[-2:] if owner in s]
             mean_profit = sum(profits) / len(profits) if profits else 0.0
+            if not state.summaries and not getattr(runner, "player_choices", None):
+                # No annual statement yet: profit so far plus a normal return for the rest of the year.
+                # Without this, firms trade on their cash alone and jump once the first statement is out.
+                mean_profit = rt.profit + (
+                    (1 - self._year_progress) * self.cfg.first_year_return * rt.initial_cash)
             group_cash = max(0.0, rt.cash)
         rate = runner.env.central_bank.policy_rate if runner.config.central_bank.enabled else 0.01
         multiple = max(self.cfg.min_multiple,
@@ -102,6 +108,8 @@ class StockMarket:
         cfg = self.cfg
         if not cfg.enabled:
             return
+
+        self._year_progress = min(1.0, day / runner.config.simulation.days_per_year)
 
         # Apply shocks before this day's listings and delistings.
         for event in state.events[self._event_pos:]:

@@ -131,6 +131,7 @@ stock_market:
   shares_per_firm: 1000000
   # Kurs = (Gewinn x Faktor + Kasse) x Stimmung; höherer Leitzins senkt den Faktor.
   base_multiple: 8.0
+  first_year_return: 0.5  # erwarteter Jahresgewinn je Franken Startkapital bis zum ersten Abschluss (gemessen: 0.35-0.5)
   rate_sensitivity: 10.0
   min_multiple: 3.0
   max_multiple: 15.0
