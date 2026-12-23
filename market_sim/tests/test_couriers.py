@@ -1,5 +1,8 @@
 """Phase 29: couriers enter, compete with the Post and can go bankrupt."""
 
+import pickle
+from types import SimpleNamespace
+
 from market_sim.config import load_market_config
 from market_sim.couriers import CourierMarket
 from market_sim.run import build_runner
@@ -20,14 +23,16 @@ def _config(enabled=True, **couriers):
 def _market(**couriers):
     runner, _ = build_runner(1, 0, days_per_year=10, config=_config(**couriers))
     state = runner.start()
-    runner.continue_run(state, 1)
+    state.year = 1
     return runner, state, runner.env.geography.carriers
 
 
-def _set_region_volume(market):
-    market.region_unit_km = {
-        region: 5e7 for region in market.region_unit_km
-    }
+def _book(runner, market, region="zuerich", units=10_000):
+    firm = runner.network.firm("wholesaler_01")
+    customer = next(f for f in runner.network.firms_in("retailer") if f.region == region)
+    km = market.geography.km(firm, customer)
+    market.book(1, firm, customer, units, km, units * km * market.rate(firm, customer), 1.0)
+    return firm.id, region
 
 
 def test_no_margin_means_no_entry():
@@ -37,7 +42,8 @@ def test_no_margin_means_no_entry():
     )
 
     for _ in range(3):
-        _set_region_volume(market)
+        _book(runner, market)
+        market.contracts.clear()
         market.year_end(runner, state)
 
     assert not any(courier.active for courier in market.couriers.values())
@@ -50,17 +56,47 @@ def test_couriers_start_in_dense_regions():
         max_entries_per_year=1,
     )
 
-    _set_region_volume(market)
+    _book(runner, market)
+    _book(runner, market, "tessin")
     market.year_end(runner, state)
 
     active = [courier for courier in market.couriers.values() if courier.active]
     assert len(active) == 1
-    assert active[0].regions in (["genfersee"], ["zuerich"])
+    assert active[0].regions == ["zuerich"]
+    assert market.assignment["wholesaler_01", "zuerich"] == active[0].id
 
-    region = active[0].regions[0]
-    assert market.margin(region, runner, 5e7) > market.margin(
-        "tessin", runner, 5e7
-    )
+
+def test_entry_needs_accessible_service_volume_and_a_winning_offer():
+    runner, state, market = _market(entry_probability=1.0)
+    firm = runner.network.firm("wholesaler_01")
+    customer = next(f for f in runner.network.firms_in("retailer") if f.region == "zuerich")
+    market.record_own(customer, 1_000_000, 100)
+    _book(runner, market, units=1)
+    market.year_end(runner, state)
+    assert not market.couriers
+
+    key = _book(runner, market)
+    assert market.contracts[key] > state.year
+    market.year_end(runner, state)
+    assert not market.couriers
+
+    state.year = market.contracts[key]
+    market.config.carriers.switching_cost_share = 1.0
+    _book(runner, market)
+    market.year_end(runner, state)
+    assert not market.couriers
+
+    market.config.carriers.switching_cost_share = 0.0
+    firm.transport_mode = "own"
+    _book(runner, market)  # Overflow carried by the Post.
+    market.year_end(runner, state)
+    assert not market.couriers
+
+    firm.transport_mode = "service"
+    _book(runner, market)
+    km = market.service_km[key]
+    market.year_end(runner, state)
+    assert market.volume[market.assignment[key], "zuerich"] == km * market.ccfg.expected_share
 
 
 def test_courier_can_go_bankrupt():
@@ -69,15 +105,15 @@ def test_courier_can_go_bankrupt():
         max_entries_per_year=1,
     )
 
-    _set_region_volume(market)
+    _book(runner, market)
     market.year_end(runner, state)
     courier = next(iter(market.couriers.values()))
     courier.cash = -1e9
-    market.ccfg = market.ccfg.model_copy(update={"entry_probability": 0.0})
 
-    _set_region_volume(market)
+    _book(runner, market)
     market.year_end(runner, state)
 
+    assert len(market.couriers) == 1
     assert not courier.active
     assert any(
         event["event"] == "courier_bankrupt" and event["firm"] == courier.id
@@ -88,22 +124,64 @@ def test_courier_can_go_bankrupt():
     assert market.carrier_for(supplier, customer) is market.post
 
 
-def _choice_result(risk_tolerance, learned_delay, damage):
+def test_idle_closure_resets_after_orders_and_blocks_reentry():
     runner, state, market = _market(
-        entry_probability=1.0,
-        max_entries_per_year=1,
+        entry_probability=1.0, close_after_idle_years=2, reentry_cooldown_years=3,
     )
-
-    _set_region_volume(market)
+    key = _book(runner, market)
     market.year_end(runner, state)
-    courier = next(iter(market.couriers.values()))
+    courier = market.couriers[market.assignment[key]]
+    for units in (0, 100, 0, 0):
+        state.year += 1
+        assert courier.active
+        if units:
+            _book(runner, market, units=units)
+        market.year_end(runner, state)
+    assert not courier.active
+    assert courier.id not in market.assignment.values()
+    assert any(e["event"] == "courier_closed" for e in state.events)
+    assert not any(e["event"] == "courier_bankrupt" for e in state.events)
+    for elapsed in (1, 2, 3):
+        state.year += 1
+        market.contracts.clear()
+        _book(runner, market)
+        market.year_end(runner, state)
+        assert len(market.couriers) == (2 if elapsed == 3 else 1)
 
-    courier.regions = ["zuerich"]
-    info = market.courier_info[courier.id]
-    info["price"] = {"zuerich": 0.0}
-    info["loss_years"] = {"zuerich": 0}
-    info["damage"] = damage
-    info["delay"] = 0.10
+
+def test_expansion_requires_expiring_service_contract():
+    runner, state, market = _market(entry_probability=0.0, expand_probability=1.0)
+    courier = market._new_courier("bern", 0.5, 0.0, 0.0, 1e6, state.year)
+    key = _book(runner, market)
+    market.assignment[key] = market.post.id
+    market.contracts[key] = state.year + 1
+    courier.revenue = 1e5
+    market.year_end(runner, state)
+    assert courier.regions == ["bern"]
+    state.year += 1
+    _book(runner, market)
+    courier.units = 1
+    courier.revenue = 1e5
+    market.year_end(runner, state)
+    assert courier.regions == ["bern", "zuerich"]
+    assert market.assignment[key] == courier.id
+
+
+def test_old_checkpoint_without_courier_tracking():
+    runner, state, market = _market(entry_probability=0.0)
+    del market.service_km, market.reentry_year
+    del market.ccfg.close_after_idle_years, market.ccfg.reentry_cooldown_years
+    market._new_courier("bern", 0.5, 0.0, 0.0, 1e6, state.year)
+    runner, state = pickle.loads(pickle.dumps((runner, state)))
+    market = runner.env.geography.carriers
+    _book(runner, market)
+    market.year_end(runner, state)
+    assert not market.service_km and not market.reentry_year
+
+
+def _choice_result(risk_tolerance, learned_delay, damage):
+    runner, state, market = _market(entry_probability=0.0)
+    courier = market._new_courier("zuerich", 0.5, damage, 0.10, 1e6, state.year)
 
     market.ccfg = market.ccfg.model_copy(update={
         "entry_probability": 0.0,
@@ -123,20 +201,15 @@ def _choice_result(risk_tolerance, learned_delay, damage):
 
     firm = runner.network.firm("wholesaler_01")
     firm.transport_mode = "service"
-    strategy = runner.strategies[firm.id]
-    runner.strategies[firm.id] = strategy.model_copy(
-        update={"risk_tolerance": risk_tolerance}
-    )
+    runner.strategies[firm.id] = SimpleNamespace(risk_tolerance=risk_tolerance)
 
     for retailer in runner.network.firms_in("retailer"):
         if runner.env.runtimes[retailer.id].active:
             retailer.region = "zuerich"
 
-    market.contracts.clear()  # Phase 54: earlier contracts must not block this choice
     if learned_delay is not None:
         market.experience[(firm.id, courier.id)] = [1.0, learned_delay]
 
-    _set_region_volume(market)
     market.year_end(runner, state)
 
     return market.assignment[(firm.id, "zuerich")], courier.id

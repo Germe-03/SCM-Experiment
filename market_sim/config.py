@@ -899,8 +899,10 @@ class CourierConfig(ConfigModel):
     variable_rate: float = Field(default=0.8, ge=0)
     # Sparse regions cost more per km: x (mean population share / share) ** exponent.
     density_exponent: float = Field(default=0.5, ge=0)
-    fixed_cost_per_day_per_region: float = Field(default=4000.0, ge=0)
-    # Share of a region's transport volume a courier expects to win when planning entry.
+    fixed_cost_per_day_per_region: float = Field(default=250.0, ge=0)
+    close_after_idle_years: int = Field(default=2, ge=1)
+    reentry_cooldown_years: int = Field(default=3, ge=0)
+    # Planning share of service volume that would switch to the offer.
     expected_share: float = Field(default=0.3, gt=0, le=1)
     capacity_per_region: float = Field(default=300.0, ge=0)
     damage_probability: list[float] = Field(default_factory=lambda: [0.001, 0.01])

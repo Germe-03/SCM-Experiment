@@ -43,12 +43,20 @@ class CourierMarket(CarrierMarket):
         self.volume: dict[tuple[str, str], float] = {}
         # Phase 54: (firm, region) -> first year without contract; the carrier cannot be changed before.
         self.contracts: dict[tuple[str, str], int] = {}
+        self.service_km: dict[tuple[str, str], float] = {}
+        self.reentry_year: dict[str, int] = {}
         self._counter = 0
         # Mean yearly truck cost of a courier per region (smoothed estimate, key "mean").
         self.truck_cost_per_region: dict[str, float] = {}
         self.mean_share = (
             1 / len(geography.population) if geography.population else 0.0
         )
+
+    def __setstate__(self, state):
+        # Checkpoints from before shipper-level tracking.
+        self.__dict__.update(state)
+        self.__dict__.setdefault("service_km", {})
+        self.__dict__.setdefault("reentry_year", {})
 
     def carriers(self) -> list[Carrier]:
         return [self.post] + [
@@ -107,6 +115,8 @@ class CourierMarket(CarrierMarket):
         experience[1] += units * delay
 
         region = customer.region
+        key = (supplier.id, region)
+        self.service_km[key] = self.service_km.get(key, 0.0) + units * km
         key = (carrier.id, region)
         self.region_carrier_km[key] = (
             self.region_carrier_km.get(key, 0.0) + units * km
@@ -145,9 +155,9 @@ class CourierMarket(CarrierMarket):
         return rate * price_index if self.config.carriers.post.variable_follows_inflation else rate
 
     def region_cost(
-        self, region: str, runner, unit_km: float, volume: float | None = None
+        self, region: str, runner, volume: float
     ) -> float:
-        """Cost per unit-km; fixed costs are spread over volume (default: expected share)."""
+        """Cost per unit-km at the expected regional volume."""
         population_share = self.geography.population[region]
         fuel = self.geography.fuel_index
         price_index = runner.long_run.price_index
@@ -156,20 +166,22 @@ class CourierMarket(CarrierMarket):
             if population_share > 0
             else 0.0
         )
-        shared = self.ccfg.expected_share * unit_km if volume is None else volume
         fixed = self.ccfg.fixed_cost_per_day_per_region * self.days_per_year * price_index
         if self._trucks(runner.env) is not None:
             # Vehicle part of the fixed costs is replaced by (estimated) real truck costs.
             fixed = fixed * (1 - self.VEHICLE_SHARE) + self.truck_cost_per_region.get(
                 "mean", fixed * self.VEHICLE_SHARE
             )
-        return self.variable_rate(price_index) * density * fuel + fixed / max(1.0, shared)
+        return self.variable_rate(price_index) * density * fuel + fixed / max(1.0, volume)
 
-    def margin(self, region: str, runner, unit_km: float) -> float:
-        cost = self.region_cost(region, runner, unit_km)
-        if cost == 0:
-            return float("inf")
-        return self.post.tariff * self.geography.fuel_index / cost - 1
+    def _price(self, cost: float, risk: float) -> float:
+        return min(
+            max(
+                cost * (1 + self.ccfg.min_markup) / self.geography.fuel_index,
+                self.post.tariff * (1 - lerp(self.ccfg.undercut, risk)),
+            ),
+            self.post.tariff * self.ccfg.max_price_vs_post,
+        )
 
     def unit_value(self, firm: Firm) -> float:
         return (
@@ -258,6 +270,7 @@ class CourierMarket(CarrierMarket):
             if not courier.active:
                 continue
             info = self.courier_info[cid]
+            info["idle_years"] = 0 if courier.units else info.get("idle_years", 0) + 1
             variable = self.variable_rate(price_index) * courier.fuel_km
             fixed = (
                 self.ccfg.fixed_cost_per_day_per_region
@@ -309,10 +322,7 @@ class CourierMarket(CarrierMarket):
                     if region_profit < 0
                     else 0
                 )
-                old_volume = self.volume.get(
-                    region_key,
-                    self.ccfg.expected_share * region_km.get(region, 0.0),
-                )
+                old_volume = self.volume.get(region_key, courier_region_km.get(region_key, 0.0))
                 self.volume[region_key] = old_volume + self.ccfg.volume_smoothing * (
                     courier_region_km.get(region_key, 0.0) - old_volume
                 )
@@ -376,15 +386,23 @@ class CourierMarket(CarrierMarket):
             row["share_couriers"] = post_row["share_couriers"]
         self.reports.extend(courier_rows)
 
+        retry_year = state.year + getattr(self.ccfg, "reentry_cooldown_years", 3)
         for cid in sorted(self.couriers):
             courier = self.couriers[cid]
-            if courier.active and courier.cash < -self.ccfg.credit_limit:
+            if not courier.active:
+                continue
+            idle = self.courier_info[cid]["idle_years"]
+            closed = idle >= getattr(self.ccfg, "close_after_idle_years", 2)
+            if closed or courier.cash < -self.ccfg.credit_limit:
                 courier.active = False
+                for region in courier.regions:
+                    self.reentry_year[region] = retry_year
                 self._event(
                     state,
                     cid,
-                    "courier_bankrupt",
-                    f"{courier.name} ist pleite (Kasse {chf(courier.cash)})",
+                    "courier_closed" if closed else "courier_bankrupt",
+                    f"{courier.name} stellt den Betrieb mangels Aufträgen ein"
+                    if closed else f"{courier.name} ist pleite (Kasse {chf(courier.cash)})",
                 )
                 self.assignment = {
                     key: value for key, value in self.assignment.items()
@@ -465,6 +483,7 @@ class CourierMarket(CarrierMarket):
             ]
             if len(dropped) < len(courier.regions):
                 for region in dropped:
+                    self.reentry_year[region] = retry_year
                     courier.regions.remove(region)
                     info["price"].pop(region, None)
                     info["loss_years"].pop(region, None)
@@ -483,60 +502,81 @@ class CourierMarket(CarrierMarket):
                     )
                 self._set_capacity(courier)
 
+            for region in courier.regions:
+                service_km = sum(km for (_, dest), km in self.service_km.items() if dest == region)
+                volume = max(
+                    self.volume.get((cid, region), 0.0),
+                    self.ccfg.min_volume_share * service_km,
+                )
+                cost = self.region_cost(region, runner, volume)
+                info["price"][region] = self._price(cost, info["risk"])
+
+        routes = list(self._open_routes(runner, state))
+        available = {
+            region for region in self.geography.population
+            if state.year >= self.reentry_year.get(region, 0)
+        }
+
+        def plans(cid, risk, damage, regions):
+            result = {}
+            for region in sorted(regions):
+                candidates = [
+                    route for route in routes
+                    if route[1] == region and (route[0].id, region) in self.service_km
+                ]
+                # A smaller customer base can raise the quote and lose more contracts.
+                while candidates:
+                    volume = self.ccfg.expected_share * sum(
+                        self.service_km[firm.id, region] for firm, _, _, _ in candidates
+                    )
+                    if volume <= 0:
+                        break
+                    cost = self.region_cost(region, runner, volume)
+                    price = self._price(cost, risk)
+                    revenue = price * self.geography.fuel_index
+                    if revenue < cost * (1 + self.ccfg.min_margin):
+                        break
+                    bid = (cid, price, damage)
+                    won = [route for route in candidates if self._winner(runner, route, bid) == cid]
+                    if len(won) == len(candidates):
+                        result[region] = (revenue / max(cost, 1e-9) - 1, volume, price)
+                        break
+                    candidates = won
+            return result
+
+        for cid, courier in self.couriers.items():
             if (
                 profits.get(cid, 0.0) > 0
+                and courier.active
                 and courier.cash
                 > self.ccfg.fixed_cost_per_day_per_region
                 * self.days_per_year
                 * price_index
+                and self.rng.random() < self.ccfg.expand_probability
             ):
-                if self.rng.random() < self.ccfg.expand_probability:
-                    options = [
-                        region for region in sorted(self.geography.population)
-                        if region not in courier.regions
-                    ]
-                    if options:
-                        region = max(
-                            options,
-                            key=lambda candidate: (
-                                self.margin(
-                                    candidate,
-                                    runner,
-                                    region_km.get(candidate, 0.0),
-                                ),
-                                candidate,
-                            ),
-                        )
-                        if (
-                            self.margin(
-                                region, runner, region_km.get(region, 0.0)
-                            )
-                            >= self.ccfg.min_margin
-                        ):
-                            courier.regions.append(region)
-                            courier.regions.sort()
-                            info["price"][region] = 0.0
-                            info["loss_years"][region] = 0
-                            self.volume[(cid, region)] = (
-                                self.ccfg.expected_share * region_km.get(region, 0.0)
-                            )
-                            self._set_capacity(courier)
-                            self._event(
-                                state,
-                                cid,
-                                "courier_region_opened",
-                                f"{courier.name} eröffnet "
-                                f"in {REGION_DE.get(region, region)}",
-                            )
+                info = self.courier_info[cid]
+                options = plans(cid, info["risk"], info["damage"], available.difference(courier.regions))
+                if options:
+                    region = max(options, key=lambda r: (options[r][0], r))
+                    available.remove(region)  # Do not promise the same contracts twice.
+                    courier.regions.append(region)
+                    courier.regions.sort()
+                    _, volume, price = options[region]
+                    self.volume[cid, region] = volume
+                    info["price"][region] = price
+                    info["loss_years"][region] = 0
+                    self._set_capacity(courier)
+                    self._event(
+                        state,
+                        cid,
+                        "courier_region_opened",
+                        f"{courier.name} eröffnet in {REGION_DE.get(region, region)}",
+                    )
 
-        margins = {
-            region: self.margin(region, runner, region_km.get(region, 0.0))
-            for region in sorted(self.geography.population)
-        }
-        eligible = {
-            region: margin for region, margin in margins.items()
-            if margin >= self.ccfg.min_margin
-        }
+        risk = self.rng.random()
+        damage = lerp(self.ccfg.damage_probability, risk)
+        offers = plans(f"kurier_{self._counter + 1:02d}", risk, damage, available)
+        eligible = {region: offer[0] for region, offer in offers.items()}
         max_margin = max(eligible.values(), default=0.0)
         draws = {
             region: self.rng.random()
@@ -556,18 +596,17 @@ class CourierMarket(CarrierMarket):
         selected.sort(key=lambda region: (-eligible[region], region))
 
         for region in selected[:self.ccfg.max_entries_per_year]:
-            risk = self.rng.random()
             courier = self._new_courier(
                 region,
                 risk,
-                lerp(self.ccfg.damage_probability, risk),
+                damage,
                 lerp(self.ccfg.delay_probability, risk),
                 self.ccfg.start_cash * price_index,
                 state.year,
             )
-            self.volume[(courier.id, region)] = (
-                self.ccfg.expected_share * region_km.get(region, 0.0)
-            )
+            _, volume, price = offers[region]
+            self.volume[courier.id, region] = volume
+            self.courier_info[courier.id]["price"][region] = price
             self._event(
                 state,
                 courier.id,
@@ -576,28 +615,25 @@ class CourierMarket(CarrierMarket):
                 f"{REGION_DE.get(region, region)}",
             )
 
-        for cid, courier in self.couriers.items():
-            if not courier.active:
-                continue
-            info = self.courier_info[cid]
-            for region in sorted(courier.regions):
-                total_km = region_km.get(region, 0.0)
-                volume = max(
-                    self.volume.get((cid, region), 0.0),
-                    self.ccfg.min_volume_share * total_km,
+        for route in routes:
+            firm, region, _, current = route
+            chosen = self._winner(runner, route)
+            if chosen != current:
+                carrier = self.couriers.get(chosen, self.post)
+                self._event(
+                    state,
+                    firm.id,
+                    "carrier_switch",
+                    f"Transport nach {REGION_DE.get(region, region)} jetzt mit {carrier.name}",
                 )
-                cost = self.region_cost(region, runner, total_km, volume)
-                undercut = lerp(self.ccfg.undercut, info["risk"])
-                info["price"][region] = min(
-                    max(
-                        cost * (1 + self.ccfg.min_markup)
-                        / self.geography.fuel_index,
-                        self.post.tariff * (1 - undercut),
-                    ),
-                    self.post.tariff * self.ccfg.max_price_vs_post,
-                )
-            self._set_capacity(courier)
+            self.assignment[firm.id, region] = chosen
+            self.contracts[firm.id, region] = state.year + self.config.carriers.contract_years
 
+        self.service_km.clear()
+        self.region_carrier_km = {}
+        self.region_carrier_rev = {}
+
+    def _open_routes(self, runner, state):
         env = runner.env
         active_firms = {
             firm.id: firm for firm in runner._firms()
@@ -612,7 +648,6 @@ class CourierMarket(CarrierMarket):
             if key not in self.assignment:
                 del self.contracts[key]
 
-        switching_cost_share = self.config.carriers.switching_cost_share
         for firm in sorted(active_firms.values(), key=lambda item: item.id):
             if firm.transport_mode != "service" or firm.stage == "retailer":
                 continue
@@ -625,11 +660,6 @@ class CourierMarket(CarrierMarket):
             for customer in customers:
                 by_region.setdefault(customer.region, []).append(customer)
 
-            risk = self.risk(runner, firm)
-            value = self.unit_value(firm)
-            penalty_factor = (
-                1 + (1 - risk) * self.config.geography.risk_aversion
-            )
             for region in sorted(by_region):
                 region_customers = sorted(
                     by_region[region], key=lambda customer: customer.id
@@ -638,69 +668,37 @@ class CourierMarket(CarrierMarket):
                     self.geography.km(firm, customer)
                     for customer in region_customers
                 ) / len(region_customers)
-                options = [self.post]
-                options.extend(
-                    courier for courier in self.couriers.values()
-                    if courier.active and region in courier.regions
-                )
-                options.sort(key=lambda carrier: carrier.id)
-                current = self.assignment.get((firm.id, region), self.post.id)
-                bound = self.contracts.get((firm.id, region), 0)
-                if (
-                    (firm.id, region) in self.assignment
-                    and state.year < bound
-                    and any(option.id == current for option in options)
-                ):
+                key = (firm.id, region)
+                if key in self.assignment and state.year < self.contracts.get(key, 0):
                     continue
+                yield firm, region, mean_km, self.assignment.get(key, self.post.id)
 
-                def total_cost(carrier: Carrier) -> float:
-                    if carrier is self.post:
-                        price = self.post.tariff
-                        damage = 0.0
-                    else:
-                        info = self.courier_info[carrier.id]
-                        price = info["price"][region]
-                        damage = info["damage"]
-                    return (
-                        price * mean_km * self.geography.fuel_index
-                        + damage
-                        * self.config.geography.damage_share
-                        * value
-                        * penalty_factor
-                        + self.learned.get((firm.id, carrier.id), 0.0)
-                        * self.config.carriers.delay_cost_per_unit_day
-                        * penalty_factor
-                        + (
-                            # Switching costs a share of the yearly transport bill per unit.
-                            switching_cost_share * price * mean_km * self.geography.fuel_index
-                            if carrier.id != current
-                            else 0.0
-                        )
-                    )
+    def _winner(self, runner, route, bid=None) -> str:
+        """Compare the same offers for planning and contract renewal."""
+        firm, region, mean_km, current = route
+        penalty = 1 + (1 - self.risk(runner, firm)) * self.config.geography.risk_aversion
+        value = self.unit_value(firm)
+        options = [(self.post.id, self.post.tariff, 0.0)]
+        for cid, courier in self.couriers.items():
+            if courier.active and region in courier.regions:
+                info = self.courier_info[cid]
+                options.append((cid, info["price"][region], info["damage"]))
+        if bid is not None:
+            options.append(bid)
 
-                chosen = min(
-                    options,
-                    key=lambda carrier: (
-                        total_cost(carrier),
-                        0 if carrier.id == current else 1,
-                        0 if carrier is self.post else 1,
-                    ),
-                )
-                if chosen.id != current:
-                    self._event(
-                        state,
-                        firm.id,
-                        "carrier_switch",
-                        f"Transport nach {REGION_DE.get(region, region)} "
-                        f"jetzt mit {chosen.name}",
-                    )
-                self.assignment[(firm.id, region)] = chosen.id
-                self.contracts[(firm.id, region)] = (
-                    state.year + self.config.carriers.contract_years
-                )
+        def total_cost(option):
+            cid, price, damage = option
+            freight = price * mean_km * self.geography.fuel_index
+            cost = (
+                freight
+                + damage * self.config.geography.damage_share * value * penalty
+                + self.learned.get((firm.id, cid), 0.0)
+                * self.config.carriers.delay_cost_per_unit_day * penalty
+                + (self.config.carriers.switching_cost_share * freight if cid != current else 0.0)
+            )
+            return cost, cid != current, cid != self.post.id, cid
 
-        self.region_carrier_km = {}
-        self.region_carrier_rev = {}
+        return min(options, key=total_cost)[0]
 
     def stats(self) -> dict[str, float]:
         result = super().stats()
