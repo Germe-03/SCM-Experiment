@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from math import exp, floor, log as log_of
+from math import exp, log as log_of
 import random
 
 from market_sim.config import MarketConfig, load_market_config
@@ -20,20 +20,12 @@ INITIAL_ID = "__initial__"
 def proportional_integer_allocation(total: int, requests: dict[str, int]) -> dict[str, int]:
     """Allocate integer units by largest remainder, with id-based tie-breaking."""
 
-    positive = {key: value for key, value in requests.items() if value > 0}
-    result = {key: 0 for key in requests}
-    requested = sum(positive.values())
-    shipped = min(max(0, total), requested)
-    if not shipped:
-        return result
-    quotas = {key: shipped * value / requested for key, value in positive.items()}
-    for key, quota in quotas.items():
-        result[key] = floor(quota)
-    remaining = shipped - sum(result.values())
-    ranking = sorted(positive, key=lambda key: (-(quotas[key] - floor(quotas[key])), key))
-    for key in ranking[:remaining]:
-        result[key] += 1
-    return result
+    if total <= 0:
+        return dict.fromkeys(requests, 0)
+    positive = {key: value if value > 0 else 0 for key, value in requests.items()}
+    if total >= sum(positive.values()):
+        return positive
+    return largest_remainder(total, positive)
 
 
 @dataclass
@@ -478,6 +470,7 @@ class MarketEnvironment:
 
         # 4. Fulfill independently per supplier, proportionally across customers.
         shipped_this_period: dict[str, dict[str, int]] = {}
+        firms = {f.id: f for stage in self.network.stages for f in stage.firms}
         for supplier_id in sorted(self.runtimes):
             runtime = self.runtimes[supplier_id]
             if not runtime.active:
@@ -522,21 +515,25 @@ class MarketEnvironment:
             shipped_this_period[supplier_id] = allocations
             for downstream_id, quantity in allocations.items():
                 if downstream_id in self.runtimes:
-                    price = self.network.firm(supplier_id).sell_price
+                    if not quantity:
+                        self._book_delivery(downstream_id, supplier_id)
+                        continue
+                    supplier, customer = firms[supplier_id], firms[downstream_id]
+                    price = supplier.sell_price
                     market_price = price
                     contract_units = contract_part.get(downstream_id, 0)
-                    if contract_units and quantity:
+                    if contract_units:
                         price = self.contracts.price_for(supplier_id, downstream_id, quantity, contract_units,
                                                          market_price, self.period)
-                    if self.banking is not None and self.config.banking.block_purchases and quantity:
-                        customer = self.network.firm(downstream_id)
+                    if self.banking is not None and self.config.banking.block_purchases:
                         def cost(units):
                             if not self.brand_book.categories_on:
                                 return self._trade_value(units, price)
                             parcel = self.brand_book.take_for(customer, dict(runtime.stock), units)
                             return self._trade_value(1, self.brand_book.parcel_value(parcel, price))
-                        budget = self.spending_budget(downstream_id, cost(quantity))
-                        if cost(quantity) > budget:
+                        full_cost = cost(quantity)
+                        budget = self.spending_budget(downstream_id, full_cost)
+                        if full_cost > budget:
                             low, high = 0, quantity
                             while low < high:
                                 mid = (low + high + 1) // 2
@@ -559,11 +556,9 @@ class MarketEnvironment:
                     parcel = {}
                     delay = 0
                     if quantity:
-                        parcel = self.brand_book.take_for(
-                            self.network.firm(downstream_id), runtime.stock, quantity)
+                        parcel = self.brand_book.take_for(customer, runtime.stock, quantity)
                         if self.geography is not None:
-                            destroyed = self.geography.ship(
-                                self, self.network.firm(supplier_id), self.network.firm(downstream_id), parcel)
+                            destroyed = self.geography.ship(self, supplier, customer, parcel)
                             if destroyed:
                                 # The shipper bears the loss; the customer reorders the missing units.
                                 trade_value *= (quantity - destroyed) / quantity
@@ -735,8 +730,10 @@ class MarketEnvironment:
     def spending_budget(self, firm_id: str, amount: float) -> float:
         if self.banking is None:
             return float("inf")
-        balances = {fid: rt.cash + rt.profit - self._credit_profit_marks.get(fid, rt.profit)
-                    for fid, rt in self.runtimes.items()}
+        balances = {}
+        for fid, rt in self.runtimes.items():
+            profit = rt.profit
+            balances[fid] = rt.cash + profit - self._credit_profit_marks.get(fid, profit)
         days = self.config.simulation.days_per_year
         day = min(days, self.period - (self.credit_year - 1) * days + 1)
         return self.banking.spending_limit(firm_id, self.runtimes, balances, amount, self.credit_year, day)
@@ -744,7 +741,13 @@ class MarketEnvironment:
     def can_spend(self, firm_id: str, amount: float) -> bool:
         if self.banking is None:
             return True
-        budget = self.spending_budget(firm_id, max(amount, 1e-9))
+        needed = max(amount, 1e-9)
+        # During a tick, daily() refreshes bank totals before they are used again.
+        if firm_id in self._credit_profit_marks and not self.banking.failures:
+            rt = self.runtimes[firm_id]
+            if rt.cash + rt.profit - self._credit_profit_marks[firm_id] >= needed:
+                return True
+        budget = self.spending_budget(firm_id, needed)
         return budget > 0 and amount <= budget
 
     @property
@@ -1002,6 +1005,10 @@ class MarketEnvironment:
                 raw = {name: (1.0 if name == rule else 0.1) for name in type(weights).model_fields}
                 total = sum(raw.values())
                 weights = type(weights)(**{name: value / total for name, value in raw.items()})
+        if len(candidates) == 1:
+            return {candidates[0].id: quantity}
+        if not quantity:
+            return dict.fromkeys(sorted(c.id for c in candidates), 0)
         lead_times = {candidate.id: self.config.logistics.default_lead_time_days for candidate in candidates}
         delivered = None
         geo = self.geography
@@ -1360,15 +1367,19 @@ class MarketEnvironment:
             daily_spend = 0.0
         # Cash cost lives on the scaled money scale; the quality effect does not.
         runtime.rnd_spend += daily_spend * self.config.costs.personnel_cost_scale
-        runtime.pending_rnd_effects.append(
-            (self.period + cfg.lag_days, cfg.effect_per_chf * daily_spend)
-        )
+        pending = runtime.pending_rnd_effects
+        due = self.period + cfg.lag_days
+        pending.append((due, cfg.effect_per_chf * daily_spend))
+        if len(pending) > 1 and pending[-2][0] > due:
+            # A shorter lag can move new effects ahead of older ones.
+            pending.sort(key=lambda item: item[0])
         maturity_day = self.period + 1
-        matured = sum(effect for due, effect in runtime.pending_rnd_effects if due <= maturity_day)
-        runtime.pending_rnd_effects = [
-            (due, effect) for due, effect in runtime.pending_rnd_effects
-            if due > maturity_day
-        ]
+        count = 0
+        while count < len(pending) and pending[count][0] <= maturity_day:
+            count += 1
+        matured = sum(effect for _, effect in pending[:count]) if count else 0
+        if count:
+            del pending[:count]
         runtime.quality_level = max(
             0.0,
             min(cfg.quality_cap, runtime.quality_level - cfg.daily_quality_decay + matured),

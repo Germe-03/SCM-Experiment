@@ -4,6 +4,15 @@ from market_sim.brands import largest_remainder, take_from_stock
 from market_sim.run import build_runner
 
 
+def test_largest_remainder_preserves_order_and_breaks_ties_by_key():
+    weights = {"z": 0.5, "empty": 0, "a": 0.5}
+    assert list(largest_remainder(3, weights).items()) == [("z", 1), ("empty", 0), ("a", 2)]
+    assert largest_remainder(1, weights) == {"z": 0, "empty": 0, "a": 1}
+    assert largest_remainder(0, weights) == dict.fromkeys(weights, 0)
+    assert largest_remainder(3, {"a": 0}) == {"a": 0}
+    assert largest_remainder(3, {"a": 0.5}) == {"a": 3}
+
+
 def test_take_from_stock_is_proportional_and_conserving():
     stock = {"a": 30, "b": 10}
     taken = take_from_stock(stock, 20)

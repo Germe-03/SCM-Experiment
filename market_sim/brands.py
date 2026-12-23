@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass, field
 from math import floor, pi, sin
 from typing import TYPE_CHECKING
@@ -17,26 +18,60 @@ if TYPE_CHECKING:
 def largest_remainder(total: int, weights: dict) -> dict:
     """Split ``total`` by non-negative weights; ties resolve by key order."""
 
-    result = {key: 0 for key in weights}
+    result = dict.fromkeys(weights, 0)
+    total = int(total)
+    if total <= 0:
+        return result
+    if len(weights) == 1:
+        key = next(iter(weights))
+        if weights[key] > 0:
+            result[key] = total
+        return result
     positive = {key: value for key, value in weights.items() if value > 0}
     weight_sum = sum(positive.values())
-    total = max(0, int(total))
-    if not total or weight_sum <= 0:
+    if not positive:
         return result
-    quotas = {key: total * value / weight_sum for key, value in positive.items()}
-    for key, quota in quotas.items():
-        result[key] = floor(quota)
-    remaining = total - sum(result.values())
-    ranking = sorted(positive, key=lambda key: (-(quotas[key] - floor(quotas[key])), key))
-    for key in ranking[:remaining]:
-        result[key] += 1
+    if total == 1:
+        # Compare the actual quotas: distinct weights can round to the same ratio.
+        best = -1.0
+        for key, value in positive.items():
+            quota = value / weight_sum
+            if quota > best or (quota == best and key < winner):
+                winner, best = key, quota
+        result[winner] = 1
+        return result
+    ranking = []
+    remaining = total
+    for key, value in positive.items():
+        quota = total * value / weight_sum
+        units = floor(quota)
+        result[key] = units
+        remaining -= units
+        ranking.append((units - quota, key))
+    if remaining == 1:
+        result[min(ranking)[1]] += 1
+    elif remaining:
+        ranking.sort()
+        for _, key in ranking[:remaining]:
+            result[key] += 1
     return result
 
 
 def take_from_stock(stock: dict[str, int], quantity: int) -> dict[str, int]:
     """Remove ``quantity`` units from a brand stock in proportion to its mix."""
 
-    taken = largest_remainder(min(quantity, sum(stock.values())), stock)
+    if quantity <= 0 or not stock:
+        return {}
+    if len(stock) == 1:
+        brand_id, units = next(iter(stock.items()))
+        units = min(quantity, units)
+        stock[brand_id] -= units
+        return {brand_id: units} if units else {}
+    if quantity >= sum(stock.values()):
+        taken = {b: units for b, units in stock.items() if units}
+        stock.update(dict.fromkeys(taken, 0))
+        return taken
+    taken = largest_remainder(quantity, stock)
     for brand_id, units in taken.items():
         stock[brand_id] -= units
     return {brand_id: units for brand_id, units in taken.items() if units}
@@ -316,7 +351,7 @@ class BrandBook:
 
     def take_for(self, customer: Firm | None, stock: dict[str, int], quantity: int) -> dict[str, int]:
         """Ship from a mixed stock; the customer's category mix decides what it gets."""
-        if not self.categories_on or customer is None:
+        if quantity <= 0 or len(stock) <= 1 or not self.categories_on or customer is None:
             return take_from_stock(stock, quantity)
         plan = self.player_brand_plan(customer.id)
         parcel: dict[str, int] = {}
@@ -338,14 +373,18 @@ class BrandBook:
             quantity = remaining
             if quantity <= 0:
                 return parcel
-        weights = self.customer_weights(customer)
         by_cat: dict[str, int] = {}
+        stocks: dict[str, dict[str, int]] = {}
         for b, units in stock.items():
             if units > 0:
                 c = self.brands[b].category
                 by_cat[c] = by_cat.get(c, 0) + units
+                stocks.setdefault(c, {})[b] = units
+        if len(by_cat) == 1 and not parcel:
+            return take_from_stock(stock, quantity)
         remaining = min(quantity, sum(by_cat.values()))
         alloc = {c: 0 for c in by_cat}
+        weights = self.customer_weights(customer)
         while remaining > 0:
             open_cats = {c: max(1e-6, weights.get(c, 0.0)) for c in by_cat if alloc[c] < by_cat[c]}
             if not open_cats:
@@ -356,8 +395,7 @@ class BrandBook:
                 remaining -= units
         for c, units in alloc.items():
             if units:
-                sub = {b: v for b, v in stock.items() if v > 0 and self.brands[b].category == c}
-                for b, got in take_from_stock(sub, units).items():
+                for b, got in take_from_stock(stocks[c], units).items():
                     stock[b] -= got
                     parcel[b] = parcel.get(b, 0) + got
         return parcel
@@ -605,55 +643,76 @@ class BrandBook:
             for age in {self.classes[n].age_group for n in self.class_names}:
                 cat_boost[age] = {c: sum(boost for trait, boost, ages in self.trend_boosts
                                          if trait == c and (not ages or age in ages)) for c in self.base_share}
-        class_cats = {n: self.class_shares(self.classes[n], cat_boost.get(self.classes[n].age_group, {}))
-                      for n in self.class_names} if self.categories_on else {}
+        # Classes with the same preferences share scores, but round their purchases separately.
+        base_scores = {}
+        profiles = {}
+        class_scores = {}
+        for name in self.class_names:
+            if demand_by_class[name] <= 0:
+                continue
+            cls = self.classes[name]
+            w = cls.weights
+            age = cls.age_group
+            weights = (cls.max_price, w.price, w.quality, w.brand_reputation, w.store_reputation, w.availability)
+            profile = (weights, age, cls.income_level)
+            if weights not in base_scores:
+                limit, wp, wq, wb, ws, wa = weights
+                base_scores[weights] = [
+                    (key, wp * p_score + wq * q + wb * brand_rep + ws * store_rep + wa * avail, cat)
+                    for key, (price, p_score, q, brand_rep, store_rep, avail, _, cat) in pairs.items()
+                    if price <= limit * (1 + slope * (brand_rep - 0.5))
+                ]
+            if profile not in profiles:
+                mult = trend_mult.get(age)
+                aware = aware_mult.get(age)
+                shares = self.class_shares(cls, cat_boost.get(age, {})) if self.categories_on else {}
+                scores = {}
+                by_cat = {}
+                for key, score, cat in base_scores[weights]:
+                    if mult:
+                        score *= mult[key[1]]
+                    if aware:
+                        score *= aware[0][key[1]] * aware[1][key[0]]
+                    if catchment:
+                        score *= catchment[key[0]]
+                    scores[key] = score
+                    if self.categories_on:
+                        by_cat[cat] = by_cat.get(cat, 0.0) + score
+                profiles[profile] = scores, shares, by_cat
+            class_scores[name] = profiles[profile]
         sub = self.cat_cfg.substitution
         unmet = dict(demand_by_class)
         for round_index in range(4):
             # Fractional wants per class; small classes would otherwise always round
             # their few units onto the single best-scored store.
-            wants: dict[str, dict[tuple[str, str], float]] = {}
-            for name in self.class_names:
+            wants = defaultdict(dict)
+            for name, (scores, shares, by_cat) in class_scores.items():
                 units = unmet[name]
                 if units <= 0:
                     continue
-                cls = self.classes[name]
-                w = cls.weights
-                mult = trend_mult.get(cls.age_group)
-                aware = aware_mult.get(cls.age_group)
-                scores = {}
-                for key, (price, p_score, q, brand_rep, store_rep, avail, _, cat) in pairs.items():
-                    if price > cls.max_price * (1 + slope * (brand_rep - 0.5)):
-                        continue
-                    score = (w.price * p_score + w.quality * q + w.brand_reputation * brand_rep
-                             + w.store_reputation * store_rep + w.availability * avail)
-                    if mult:
-                        score *= mult[key[1]]
-                    if aware:
-                        score *= aware[0][key[1]] * aware[1][key[0]]
-                    scores[key] = score * catchment[key[0]] if catchment else score
-                if not self.categories_on:
-                    total_score = sum(scores.values())
-                    if total_score > 0:
-                        wants[name] = {key: units * value / total_score for key, value in scores.items()}
-                    continue
-                shares = class_cats[name]
-                if round_index == 0:
+                if self.categories_on and round_index == 0:
                     # Fixed need per category; a category without any offer waits for the spill rounds.
-                    by_cat: dict[str, float] = {}
                     for key, value in scores.items():
-                        by_cat[pairs[key][7]] = by_cat.get(pairs[key][7], 0.0) + value
-                    wants[name] = {key: units * shares[pairs[key][7]] * value / by_cat[pairs[key][7]]
-                                   for key, value in scores.items() if by_cat[pairs[key][7]] > 0}
+                        cat = pairs[key][7]
+                        if by_cat[cat] > 0:
+                            wants[key][name] = units * shares[cat] * value / by_cat[cat]
                 else:
-                    weighted = {key: value * (sub + (1 - sub) * shares[pairs[key][7]]) for key, value in scores.items()}
+                    if self.categories_on:
+                        weighted = {key: scores[key] * (sub + (1 - sub) * shares[pairs[key][7]])
+                                    for key in pairs if key in scores}
+                    else:
+                        weighted = {key: scores[key] for key in pairs if key in scores}
                     total_score = sum(weighted.values())
                     if total_score > 0:
-                        wants[name] = {key: units * value / total_score for key, value in weighted.items()}
+                        for key, value in weighted.items():
+                            wants[key][name] = units * value / total_score
             pair_float: dict[tuple[str, str], float] = {}
-            for shares in wants.values():
-                for key, units in shares.items():
-                    pair_float[key] = pair_float.get(key, 0.0) + units
+            for key, takers in wants.items():
+                # Preserve the original sequence of floating-point additions.
+                total = 0.0
+                for units in takers.values():
+                    total += units
+                pair_float[key] = total
             per_pair = largest_remainder(round(sum(pair_float.values())), pair_float)
             if round_index == 0:
                 cat_total: dict[str, float] = {}
@@ -667,14 +726,13 @@ class BrandBook:
                     store[c] = store.get(c, 0.0) + units
                 if self.categories_on:
                     self._update_weights(cat_total, cat_retail)
-            served = self._serve(env, per_pair, capacity, sold)
+            served = self._serve(env, per_pair, capacity, sold, pairs)
             for key, units in served.items():
                 if not units:
                     continue
-                takers = {name: shares[key] for name, shares in wants.items() if key in shares}
-                for name, got in largest_remainder(units, takers).items():
-                    got = min(got, unmet[name])
-                    if got:
+                for name, got in largest_remainder(units, wants[key]).items():
+                    if got and unmet[name]:
+                        got = min(got, unmet[name])
                         unmet[name] -= got
                         stats = self.class_stats[name]
                         brand_id = key[1]
@@ -702,11 +760,13 @@ class BrandBook:
             self.retail_weight[firm_id] = {c: (1 - alpha) * old.get(c, 0.0) + alpha * wanted.get(c, 0.0) / subtotal
                                            for c in self.base_share}
 
-    def _serve(self, env, per_pair, capacity, sold) -> dict[tuple[str, str], int]:
+    def _serve(self, env, per_pair, capacity, sold, pairs) -> dict[tuple[str, str], int]:
         """Book sales limited by brand stock and remaining retailer capacity."""
         served: dict[tuple[str, str], int] = {}
         by_retailer: dict[str, dict[tuple[str, str], int]] = {}
         for key, units in per_pair.items():
+            if not units:
+                continue
             stock = env.runtimes[key[0]].stock.get(key[1], 0)
             by_retailer.setdefault(key[0], {})[key] = min(units, stock)
         for firm_id in sorted(by_retailer):
@@ -716,13 +776,12 @@ class BrandBook:
                 limited = largest_remainder(room, limited)
             runtime: FirmRuntime = env.runtimes[firm_id]
             store = env.network.firm(firm_id)
-            sell_price = store.sell_price
             restaurant = store.channel == "restaurant" and self.config.restaurants.enabled
             for key, units in limited.items():
                 if not units:
                     continue
                 brand = self.brands[key[1]]
-                price = env._market_price(self.retail_price(sell_price, brand, store))
+                price = pairs[key][6]
                 runtime.stock[key[1]] -= units
                 runtime.inventory -= units
                 sold[firm_id] += units

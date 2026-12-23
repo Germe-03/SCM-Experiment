@@ -170,8 +170,8 @@ class BankingSystem:
         for bank in self.banks.values():
             bank.loans = (self.bank_term_loans(bank.id) + bank.lease_receivables) if bank.active else 0.0
         for fid, cash in balances.items():
-            if runtimes[fid].active and self.accounts.get(fid) and fid not in self.called:
-                self.primary_bank(fid).loans += max(0.0, -cash)
+            if cash < 0 and runtimes[fid].active and self.accounts.get(fid) and fid not in self.called:
+                self.primary_bank(fid).loans += -cash
         cash = balances[firm_id]
         debt = max(0.0, -cash)
         wanted = max(debt, runtimes[firm_id].credit_limit)
