@@ -12,6 +12,7 @@ from market_sim.dashboard_data import build_dashboard_data
 from market_sim.models import load_firms
 from market_sim.progress import add_progress_arguments
 from market_sim.run import run_simulation
+from market_sim.serve import load_dashboard_data
 
 
 CHART_JS_URL = "https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"
@@ -1142,13 +1143,25 @@ def main(argv: list[str] | None = None) -> Path:
     parser.add_argument("--years", type=int, default=config.simulation.years)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--days-per-year", type=int)
-    parser.add_argument("--out", default="runs")
+    parser.add_argument("--out", help="output folder (default: runs, with --rebuild the folder of PATH)")
+    parser.add_argument("--rebuild", metavar="PATH",
+                        help="write an existing dashboard.html again with the current template, without a simulation")
     parser.add_argument("--open", action="store_true", dest="open_browser")
     parser.add_argument("--no-texts", action="store_false", dest="texts",
                         help="Chronik und Firmengeschichten weglassen")
     parser.add_argument("--texts", action="store_true", help=argparse.SUPPRESS)
     add_progress_arguments(parser)
     args = parser.parse_args(argv)
+    if args.rebuild:
+        source = Path(args.rebuild)
+        try:
+            data = load_dashboard_data(source)
+        except OSError:
+            parser.error(f"Die Datei {source} kann nicht gelesen werden.")
+        except ValueError:
+            parser.error(f"Die Datei {source} enthält keine lesbaren Dashboard-Daten.")
+        return _publish(data, Path(args.out or source.parent), args.open_browser)
+    args.out = args.out or "runs"
     days = args.days_per_year or config.simulation.days_per_year
     effective = config.model_copy(update={"simulation": config.simulation.model_copy(
         update={"years": max(1, args.years), "days_per_year": days}
@@ -1158,9 +1171,13 @@ def main(argv: list[str] | None = None) -> Path:
     data = build_dashboard_data(result, network, effective, args.seed)
     if args.texts:
         data["texts"] = _texts(data, effective, Path(args.out), args.seed, args.years)
-    path = write_dashboard_html(data, Path(args.out) / "dashboard.html").resolve()
+    return _publish(data, Path(args.out), args.open_browser)
+
+
+def _publish(data: dict, out: Path, open_browser: bool) -> Path:
+    path = write_dashboard_html(data, out / "dashboard.html").resolve()
     print(path)
-    if args.open_browser:
+    if open_browser:
         webbrowser.open(path.as_uri())
     return path
 

@@ -223,6 +223,13 @@ Lauf über 50 Jahre mit Dashboard:
 python -m market_sim.dashboard --seed 0 --out runs --open
 ```
 
+Nach einer Änderung am Dashboard die Seite aus den eingebetteten Daten neu
+erzeugen, ohne neue Simulation (dauert nur Sekunden):
+
+```bash
+python -m market_sim.dashboard --rebuild runs/dashboard.html --open
+```
+
 Spielmodus, danach <http://localhost:8771> öffnen:
 
 ```bash
