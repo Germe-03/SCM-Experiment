@@ -83,7 +83,7 @@ function renderStatements(){
    fsSection('Passiven'),
    fsRow('Bankdarlehen',fsMoney(liabilities.loans)),
    fsRow('Kontokorrent',fsMoney(liabilities.overdraft)),
-   fsRow('Übrige Verbindlichkeiten',fsMoney(Math.max(0,fsNumber(liabilities.other)-fsNumber(liabilities.overdraft)))),
+   fsRow('Übrige Verbindlichkeiten',fsMoney(Math.max(0,liabilities.total-liabilities.loans-liabilities.overdraft))),
    fsRow('Fremdkapital total',fsMoney(liabilities.total),true),
    fsRow('Eigenkapital',fsMoney(balance.equity)),
    fsRow('Total Passiven',fsMoney(balance.total),true)

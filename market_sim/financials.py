@@ -424,11 +424,16 @@ def balance_sheet(runner, firm_id) -> dict:
 
     loans = round(_loan_total(runner, firm_id), 2)
     overdraft = round(max(0.0, -cash), 2)
+    contracts = getattr(getattr(runner, "leasing", None), "contracts", ())
+    leasing = round(sum(
+        contract["outstanding"] for contract in contracts
+        if contract["firm"] == firm_id and contract["status"] == "active"
+    ), 2)
     liabilities = {
         "loans": loans,
         "overdraft": overdraft,
-        "other": overdraft,
-        "total": round(loans + overdraft, 2),
+        "other": leasing,
+        "total": round(loans + overdraft + leasing, 2),
     }
     equity = round(assets["total"] - liabilities["total"], 2)
     return {

@@ -81,10 +81,11 @@ def test_balance_sheet_balances(simulation):
             assert assets["total"] == pytest.approx(
                 sum(assets[key] for key in asset_items)
             )
-            assert balance["total"] == pytest.approx(assets["total"], abs=0.05)
-            assert balance["total"] == pytest.approx(
-                balance["liabilities"]["total"] + balance["equity"], abs=0.05
+            liabilities = balance["liabilities"]
+            assert liabilities["total"] == round(
+                liabilities["loans"] + liabilities["overdraft"] + liabilities["other"], 2
             )
+            assert balance["total"] == assets["total"] == round(liabilities["total"] + balance["equity"], 2)
             assert all(assets[key] >= 0 for key in asset_items)
 
 
