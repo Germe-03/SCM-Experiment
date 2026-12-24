@@ -27,6 +27,19 @@ function bottleneckRows(D, from, to) {
   return { years: system.map(row => row.year), rows };
 }
 
+// A link is a bottleneck in a year when it is nearly full or its parcels are late.
+const isTight = cell => Boolean(cell) && (cell.use >= 0.9 || cell.late >= 0.05);
+
+// [1, 2, 3, 7] -> "1–3, 7"
+function yearSpans(years) {
+  const spans = [];
+  years.forEach(year => {
+    const last = spans[spans.length - 1];
+    if (last && year === last[1] + 1) last[1] = year; else spans.push([year, year]);
+  });
+  return spans.map(([a, b]) => a === b ? String(a) : a + '–' + b).join(', ');
+}
+
 function renderBottlenecks() {
   const box = $('#bn-grid');
   if (!box) return;
@@ -35,14 +48,17 @@ function renderBottlenecks() {
   const names = { retailer: 'Läden und Restaurants', wholesaler: 'Grosshandel', distributor: 'Verteilung', post: 'Post' };
   const makers = { beer: 'Bier', wine: 'Wein', spirits: 'Spirituosen', softdrinks: 'Softdrinks', water: 'Wasser' };
   const label = key => key.startsWith('maker:') ? 'Hersteller ' + makers[key.slice(6)] : names[key];
-  const cell = (row, year) => {
+  const bar = (row, year) => {
     const value = row.cells[year];
-    if (!value) return '<td aria-label="keine Angabe">–</td>';
-    const tight = value.use >= 0.9 || value.late >= 0.05;
-    const strength = Math.round(Math.max(0, Math.min(1, (value.use - 0.4) / 0.6)) * 190).toString(16).padStart(2, '0');
+    if (!value) return `<i title="Jahr ${year}: keine Angabe"></i>`;
     const late = value.late > 0 ? ', ' + pct(value.late) + ' der Pakete verspätet' : '';
-    return `<td title="${esc(label(row.label))}, Jahr ${year}: ${pct(value.use)} ausgelastet${late}" style="background:${css(tight ? '--bad' : '--accent')}${strength}">${tight ? '<b>' : ''}${Math.round(value.use * 100)}${tight ? ' !</b>' : ''}</td>`;
+    return `<i title="${esc(label(row.label))}, Jahr ${year}: ${pct(value.use)} ausgelastet${late}"${isTight(value) ? ' class="tight"' : ''}><b style="height:${Math.round(Math.max(0, Math.min(1, value.use)) * 100)}%"></b></i>`;
   };
-  box.innerHTML = `<table class="heat"><thead><tr><th>Auslastung in %</th>${years.map(y => `<th>${y}</th>`).join('')}</tr></thead><tbody>${
-    rows.map(row => `<tr><td class="lbl" style="white-space:nowrap">${esc(label(row.label))}</td>${years.map(y => cell(row, y)).join('')}</tr>`).join('')}</tbody></table>`;
+  const line = row => {
+    const uses = Object.values(row.cells).map(cell => cell.use);
+    const tight = yearSpans(years.filter(year => isTight(row.cells[year])));
+    return `<tr><td>${esc(label(row.label))}</td><td class="bn-strip" data-value="${years.map(year => row.cells[year] ? Math.round(row.cells[year].use * 100) : '–').join(' ')}"><div class="bn-bars">${years.map(year => bar(row, year)).join('')}</div></td><td>${Math.round(uses.reduce((a, b) => a + b, 0) / uses.length * 100)} %</td><td class="${tight ? 'bn-tight' : 'muted'}">${tight ? 'Jahr ' + tight : 'keiner'}</td></tr>`;
+  };
+  const span = years.length > 1 ? `<span>Jahr ${years[0]}</span><span>Jahr ${years[years.length - 1]}</span>` : `<span>Jahr ${years[0]}</span>`;
+  box.innerHTML = `<table class="bn"><thead><tr><th>Stufe</th><th class="bn-strip" data-value="Auslastung pro Jahr in %, Jahre ${yearSpans(years)}"><div class="bn-span">${span}</div></th><th>Im Schnitt</th><th>Engpass</th></tr></thead><tbody>${rows.map(line).join('')}</tbody></table>`;
 }

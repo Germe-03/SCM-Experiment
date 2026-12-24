@@ -24,6 +24,8 @@ assert.ok(Math.abs(rows[0].cells[1].use - 0.3) < 1e-9);
 assert.equal(rows[4].cells[1].late, 0.8);
 assert.equal(rows[4].cells[2].late, 0);
 assert.equal(ctx.bottleneckRows({}, 1, 2).rows.length, 0);
+assert.equal(ctx.yearSpans([1, 2, 3, 7, 9, 10]), '1–3, 7, 9–10');
+assert.equal(ctx.yearSpans([]), '');
 
 const fmt = { chf: String, nf: (v, d = 0) => v.toFixed(d), pct: v => Math.round(v * 100) + '%' };
 const text = (from, to) => ctx.insightSentences(D, from, to, fmt).map(s => s.join('')).join('\n');

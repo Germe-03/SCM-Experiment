@@ -71,7 +71,8 @@ function renderCouriers(){
  const fcard=$('#tr-fleet-card');
  if(fcard)fcard.hidden=!hasTrucks;
  if(hasTrucks&&$('#tr-carrier-fleet')){
-  const cnt=(y,pred)=>rows.filter(r=>r.year===y&&pred(r)).reduce((a,r)=>a+(+r.trucks||0),0)||cfleet.filter(r=>r.year===y&&pred({carrier:r.owner,kind:r.owner==='post'?'post':'courier'})).reduce((a,r)=>a+(+r.count||0),0);
+  // Ohne Kurier ist 0 richtig: Der Rückgriff auf die Flottendaten gilt nur für alte Läufe ohne Feld trucks.
+  const cnt=(y,pred)=>rows.some(r=>r.year===y&&r.trucks!=null)?rows.filter(r=>r.year===y&&pred(r)).reduce((a,r)=>a+(+r.trucks||0),0):cfleet.filter(r=>r.year===y&&pred({carrier:r.owner,kind:r.owner==='post'?'post':'courier'})).reduce((a,r)=>a+(+r.count||0),0);
   chart('tr-carrier-fleet',{type:'bar',data:{labels:years,datasets:[
    {label:'Lastwagen der Post',data:years.map(y=>cnt(y,r=>r.carrier==='post')),backgroundColor:pal()[0]+'cc'},
    {label:'Lastwagen der Kuriere',data:years.map(y=>cnt(y,r=>r.carrier!=='post')),backgroundColor:pal()[1]+'cc'},
@@ -79,7 +80,9 @@ function renderCouriers(){
    options:{scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,title:{display:true,text:'Anzahl Lastwagen'}},y1:{position:'right',grid:{display:false},title:{display:true,text:'CHF'},...fmtAxis('chf')}}}})
  }
  const regions=D.regions||[],counts=couriersByRegion(lastYear);
- const map=$('#tr-map');
+ const map=$('#tr-map'),mapCard=$('#tr-map-card');
+ // Ohne Kurier im letzten Jahr zeigt die Karte nur Nullen.
+ if(mapCard)mapCard.hidden=!Object.values(counts).some(n=>n>0);
  const SIDE={jura_freiburg:'top',nordwestschweiz:'top',zuerich:'top',bern:'bottom',zentralschweiz:'bottom',genfersee:'bottom',tessin:'bottom',ostschweiz:'left'};
  const SHORT={jura_freiburg:'Jura/FR/NE',genfersee:'Genfersee',nordwestschweiz:'Nordwest',zentralschweiz:'Zentral'};
  const mx=v=>20+(Number(v)-470)/300*360,my=v=>240-(Number(v)-60)/250*220;

@@ -1242,7 +1242,7 @@ class HoldingGroupsConfig(ConfigModel):
     min_reserve_share: float = Field(default=0.10, ge=0, le=1)
     # Top-up duty only while holding cash >= this share of the subsidiaries' total revenue.
     cover_cash_share: float = Field(default=0.5, ge=0)
-    # The holding sells a subsidiary after this many loss years (price = factor x mean revenue).
+    # The holding sells a subsidiary after this many loss years (price = factor x mean revenue, at most the capacity value).
     sale_loss_years: int = Field(default=3, ge=1)
     sale_revenue_factor: float = Field(default=0.2, ge=0)
     # A distressed holding (cash of the whole group below zero) can be bought with its subsidiaries.

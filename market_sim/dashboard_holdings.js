@@ -83,7 +83,7 @@ if(typeof renderFirmDetail==='function'){
  renderFirmDetail=function(){
   baseDetail.apply(this,arguments);
   const root=$('#fm-detail'),id=S.fmFirm;
-  if(!root||S.tab!=='firms'||!id||String(id).includes(':')||!firm(id))return;
+  if(!root||!id||String(id).includes(':')||!firm(id))return;
   const note=hgDetailNote(id);if(!note)return;
   const head=root.querySelector('.detail-head'),el=document.createElement('p');
   el.className='hint hg-note';el.innerHTML=note;
@@ -151,7 +151,7 @@ function openHoldingPopup(hid){
      +rows.map(r=>'<tr><td>'+r.year+'</td><td>'+(L[r.action]||esc(r.action))+'</td><td>'+nm(r.firm)+'</td><td class="num">'+(r.amount!=null?fmtChf(r.amount):'')+'</td><td>'+esc(r.details||'')+'</td></tr>').join('')
      +'</tbody></table></div>':'<p class="hint">Keine Käufe oder Verkäufe.</p>')+'</div>'})()
   +'</div>';
- document.body.appendChild(m);
+ (document.querySelector('dialog[open]')||document.body).appendChild(m);
  m.addEventListener('click',e=>{const fl=e.target.closest('[data-hgp-firm]');if(fl){e.preventDefault();const id=fl.dataset.hgpFirm;hgPopupClose();if(typeof showActor==='function')showActor(id);return}if(e.target===m||e.target.closest('[data-hg-close]'))hgPopupClose()});
  document.addEventListener('keydown',function esc_(e){if(e.key==='Escape'){hgPopupClose();document.removeEventListener('keydown',esc_)}});
  const base={responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:true}}};

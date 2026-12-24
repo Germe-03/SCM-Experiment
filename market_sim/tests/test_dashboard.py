@@ -82,7 +82,7 @@ def test_write_dashboard_html(tmp_path):
     assert 'Was es zu kaufen gibt' in content.split('id="tab-market"')[1].split('id="tab-map"')[0]
     assert "setAttribute('aria-label','Filter für '+label)" in content
     assert "table.id==='ev-table'&&label==='Details'" in content
-    for table in ('fm-table', 'rd-table', 'ev-table', 'fi-banks', 'sx-top', 'fi-holdings'):
+    for table in ('fm-table', 'rd-table', 'ev-table', 'fi-banks', 'sx-top'):
         assert repr(table) in content
     assert 'data-tab="people"' not in content
     assert 'id="tab-people"' not in content
@@ -262,6 +262,27 @@ def test_dashboard_shows_bottlenecks(tmp_path):
     html = write_dashboard_html({"meta": {}}, tmp_path / "d.html").read_text(encoding="utf-8")
     assert "function bottleneckRows" in html and "__BOTTLENECKS__" not in html
     assert 'id="bn-grid"' in html and "renderBottlenecks();" in html
+
+
+def test_dashboard_state_and_research_model():
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node fehlt")
+    folder = Path(__file__).resolve().parents[1]
+    out = subprocess.run([node, str(folder / "tests" / "dashboard_state_check.cjs"), str(folder)],
+                         capture_output=True, text=True, encoding="utf-8")
+    assert out.returncode == 0, out.stderr + out.stdout
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node is optional for Python-only installations")
+def test_dashboard_stakes_and_legends(tmp_path):
+    directory = Path(__file__).parent
+    subprocess.run(["node", str(directory / "dashboard_look_check.cjs"),
+                    str(directory.parent / "dashboard_stakes.js"), str(directory.parent / "dashboard_legend.js")],
+                   check=True, capture_output=True, text=True)
+    html = write_dashboard_html({"meta": {}}, tmp_path / "d.html").read_text(encoding="utf-8")
+    assert "__LOOK__" not in html and "function renderHoldingLanes" in html
+    assert all(f'id="{name}"' in html for name in ("fi-holdings", "fi-groups", "fi-group-log", "fs-kpis", "fs-bottle"))
 
 
 def test_dashboard_compares_wishes_and_purchases(tmp_path):

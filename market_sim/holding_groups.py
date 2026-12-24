@@ -372,6 +372,9 @@ class HoldingGroups:
                 if runner.env.runtimes[firm_id].consecutive_loss_years < self.cfg.sale_loss_years:
                     continue
                 price = self.cfg.sale_revenue_factor * self.avg_revenue(state, firm_id)
+                if runner.state_actor is not None:
+                    # Outside investors pay no more for a loser than a holding would pay them for it.
+                    price = min(price, runner.state_actor.capacity_value(runner, firm_id))
                 firm = runner.network.firm(firm_id)
                 details = f"{group.name} verkauft Tochter {firm.name} für {chf(price)}"
                 group.cash += price

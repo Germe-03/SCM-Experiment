@@ -1,9 +1,11 @@
 // Phase 27: research trees, patent table, firm detail compensation and finance split.
 // Usage: node dashboard_phase27_check.cjs <dashboard_rnd.js> [dashboard.html]
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
-const source = fs.readFileSync(process.argv[2], 'utf8');
+const path = require('node:path');
+const source = ['dashboard_rnd.js', 'dashboard_rndmodel.js', 'dashboard_rndtree.js']
+  .map(name => fs.readFileSync(path.join(path.dirname(process.argv[2]), name), 'utf8')).join('\n');
 const nodes = new Map(), charts = new Map(), saved = new Map();
-const $ = sel => {if (!nodes.has(sel)) nodes.set(sel, {innerHTML: '', onclick: null, querySelectorAll: () => []}); return nodes.get(sel)};
+const $ = sel => {if (!nodes.has(sel)) nodes.set(sel, {innerHTML: '', onclick: null, querySelector: () => null, querySelectorAll: () => []}); return nodes.get(sel)};
 const range = {from: 1, to: 10}, S = {};
 const D = {
   meta: {years: 10},
@@ -28,13 +30,13 @@ const D = {
     {tree: 'factory', stage: 'smart_factory', holder: 'f1', first_holder: 'f1', granted_year: 8, years: 5, expires_year: 13, fee: 7e6, prior_users: [], status: 'active', end_year: null},
     {tree: 'distributor', stage: 'kuehlkette', holder: 'f3', first_holder: 'f3', granted_year: 2, years: 3, expires_year: 5, fee: 5e6, prior_users: [], status: 'expired', end_year: 5}],
   firms: {
-    f1: {id: 'f1', name: 'Alpha <AG>', stage: 'factory', channel: null, yearly: [
+    f1: {id: 'f1', name: 'Alpha <AG>', stage: 'factory', channel: null, category: 'beer', entry_year: 1, exit_year: null, yearly: [
       {year: 8, rnd_cost: 100, cash_flows: {'schadenersatz:f2': 40e6, 'staat:Patentgebühr': -7e6}},
       {year: 9, rnd_cost: 0, cash_flows: {'schadenersatz:f2': 10e6}}]},
-    f2: {id: 'f2', name: 'Beta', stage: 'factory', channel: null, yearly: [
+    f2: {id: 'f2', name: 'Beta', stage: 'factory', channel: null, category: 'beer', entry_year: 1, exit_year: null, yearly: [
       {year: 8, rnd_cost: 0, cash_flows: {'schadenersatz:f1': -40e6, 'staat:Busse patentverletzung': -5e6}},
       {year: 9, cash_flows: {'schadenersatz:f1': -10e6}}]},
-    f3: {id: 'f3', name: 'Gamma', stage: 'distributor', channel: null, yearly: [{year: 2, cash_flows: {'staat:Patentgebühr': -5e6}}]}},
+    f3: {id: 'f3', name: 'Gamma', stage: 'distributor', channel: null, category: 'beer', entry_year: 1, exit_year: null, yearly: [{year: 2, cash_flows: {'staat:Patentgebühr': -5e6}}]}},
   system: Array.from({length: 10}, (_, i) => ({year: i + 1, rnd_project_spend: 0})),
   offence_ledger: [
     {firm: 'f2', offence: 'patentverletzung', year: 8, gain: 30e6, fine: 5e6, damage: 2e6, net: -17e6, paid_off: false, compensation: 40e6, holder: 'f1'},
@@ -42,7 +44,7 @@ const D = {
 const esc = v => String(v ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const context = {D, S, range, $, $$: () => [], store: {get: (k, d) => saved.has(k) ? saved.get(k) : d, set: (k, v) => saved.set(k, v)},
   inRange: y => y >= range.from && y <= range.to, sys: () => D.system.filter(x => x.year >= range.from && x.year <= range.to),
-  firm: id => D.firms[id], fname: id => D.firms[id]?.name || id, actorLabel: id => esc(D.firms[id]?.name || id),
+  CM_NAME: {}, showActor: () => {}, firm: id => D.firms[id], fname: id => D.firms[id]?.name || id, actorLabel: id => esc(D.firms[id]?.name || id),
   esc, chf: v => 'CHF' + Math.round(v ?? 0), nf: String, pct: v => Math.round(v * 100) + '%',
   kpi: (label, value, note = '') => `<div class="kpi">${label}: ${value} ${note}</div>`, empty: msg => `<div class="empty">${esc(msg)}</div>`,
   wireFirmLinks: () => {}, chart: (id, cfg) => charts.set(id, cfg), fmtAxis: () => ({}), css: n => '#' + n.replace(/\W/g, ''),
@@ -59,21 +61,17 @@ assert.equal(run("rndStep({step:'implementation'})"), 'Umsetzung');
 assert.equal(run("rndStep({step:'research'})"), 'Forschung');
 assert.equal(run("rndStep({})"), 'Forschung');
 
-// Progress up to the end of the selected range.
-let p = run("rndProgress('factory')");
+// Progress of the sector at a year.
+let p = run("rndState('factory',{year:10})");
 assert.equal(p.prozessautomation.researched, 1, 'f2 researched only');
 assert.equal(p.prozessautomation.implemented, 1, 'f1 implemented');
 assert.equal(p.robotik.researched + p.robotik.implemented, 0, 'failure counts nothing');
 assert.equal(p.smart_factory.researched, 1);
-assert.equal(p.prozessautomation.firms.f1, 'implemented');
-assert.equal(p.prozessautomation.firms.f2, 'researched');
-range.to = 2;
-p = run("rndProgress('factory')");
+p = run("rndState('factory',{year:2})");
 assert.equal(p.prozessautomation.researched, 1);
 assert.equal(p.prozessautomation.implemented, 0);
 assert.equal(p.smart_factory.researched, 0);
-range.to = 10;
-assert.equal(run("rndProgress('distributor')").routenplanung.researched, 1, 'old rows without tree found by project name');
+assert.equal(run("rndState('distributor',{year:10})").routenplanung.researched, 1, 'old rows without tree found by project name');
 
 // Patent state at a year.
 assert.equal(run("rndPatent('factory','smart_factory',7)"), null);
@@ -83,26 +81,34 @@ assert.equal(run("rndPatent('distributor','kuehlkette',4)").active, true);
 assert.equal(run("rndPatent('distributor','kuehlkette',5)").active, false);
 
 // Tree graphic for the whole sector.
-let svg = run("rndTreeSvg('factory')");
+let svg = run("rndSkillSvg('factory',{year:10})");
 assert.match(svg, /<svg/);
-assert.equal((svg.match(/data-stage="/g) || []).length, 4, 'one node per stage');
+assert.equal((svg.match(/<g class="rt-node/g) || []).length, 4, 'one node per stage');
 assert.match(svg, /data-stage="smart_factory"/);
 assert.match(svg, /Smart Factory/);
-assert.match(svg, /Alpha &lt;AG&gt;/, 'patent holder name escaped');
-assert.match(svg, /bis Jahr 13/);
-assert.match(svg, /gesperrt/);
-assert.equal((svg.match(/data-edge="/g) || []).length, 3, 'one arrow per requirement');
+assert.match(svg, /Patent: Alpha &lt;AG&gt; bis Jahr 13/, 'patent holder name escaped');
+assert.equal((svg.match(/data-edge="/g) || []).length, 3, 'one link per requirement');
 assert.match(svg, /data-edge="robotik>smart_factory"/);
-assert.match(svg, /umgesetzt 1/);
-assert.match(svg, /erforscht 1/);
-// Small tree for one firm.
-svg = run("rndTreeSvg('factory','f2')");
-assert.match(svg, /data-state="researched"[^>]*data-stage="prozessautomation"|data-stage="prozessautomation"[^>]*data-state="researched"/);
-assert.match(svg, /gesperrt/, 'f2 is blocked by the patent of f1');
-svg = run("rndTreeSvg('factory','f1')");
-assert.match(svg, /data-stage="prozessautomation"[^>]*data-state="implemented"|data-state="implemented"[^>]*data-stage="prozessautomation"/);
-assert.doesNotMatch(svg, /gesperrt/, 'own patent does not block');
-assert.equal(run("rndTreeSvg('nichts')"), '');
+assert.match(svg, />1\/2</, 'one of two firms has it');
+// Tree for one firm.
+const stateOf = (html, stage) => (html.match(new RegExp('<g class="rt-node[^>]*data-stage="' + stage + '"[^>]*data-state="([a-z]+)"')) || [])[1];
+svg = run("rndSkillSvg('factory',{year:10,firmId:'f2'})");
+assert.equal(stateOf(svg, 'prozessautomation'), 'researched');
+assert.equal(stateOf(svg, 'smart_factory'), 'patent', 'f2 is blocked by the patent of f1');
+svg = run("rndSkillSvg('factory',{year:10,firmId:'f1'})");
+assert.equal(stateOf(svg, 'prozessautomation'), 'implemented');
+assert.equal(stateOf(svg, 'smart_factory'), 'researched', 'own patent does not block');
+assert.equal(stateOf(svg, 'robotik'), 'ready');
+assert.equal(run("rndSkillSvg('nichts',{year:10})"), '');
+// Detail panel: path, spread, holders and patents.
+let panel = run("rndDetailHtml('factory','smart_factory',{year:10})");
+assert.match(panel, /Robotik[\s\S]*Smart Factory/);
+assert.match(panel, /0 von 2 Firmen in Jahr 10/);
+assert.match(panel, /data-rt-firm="f1"/);
+assert.match(panel, /Alpha &lt;AG&gt;, Jahr 8 bis 13 \(läuft\)/);
+panel = run("rndDetailHtml('factory','smart_factory',{year:10,firmId:'f1'})");
+assert.match(panel, /Noch nötig: 3 Stufen/);
+assert.match(run("rndSummaryHtml('factory',{year:10,firmId:'f1'})"), /Als Nächstes möglich[\s\S]*Robotik/);
 
 // Tree tab with chips.
 run('renderRndTrees()');
@@ -114,7 +120,6 @@ assert.match($('#rd-tree').innerHTML, /data-stage="smart_factory"/);
 $('#rd-tree-chips').onclick({target: {closest: () => ({dataset: {tree: 'distributor'}})}});
 assert.equal(S.rdTree, 'distributor');
 assert.match($('#rd-tree').innerHTML, /data-stage="kuehlkette"/);
-assert.match($('#rd-tree').innerHTML, /abgelaufen/);
 
 // Patent table.
 run('renderPatentTable()');
@@ -141,7 +146,7 @@ assert.deepEqual({...run("firmDamages('f2')")}, {paid: 10e6, received: 0});
 range.from = 1;
 let html = run("firmRndHtml('f2')");
 assert.match(html, /Schadenersatz bezahlt/); assert.match(html, /CHF50000000/);
-assert.match(html, /<svg/);
+assert.match(html, /data-rt-host="f2"/, 'own tree in the firm window');
 html = run("firmRndHtml('f1')");
 assert.match(html, /Schadenersatz erhalten/); assert.match(html, /Smart Factory/, 'own patents listed');
 assert.match(run("firmRndHtml('f3')"), /Kühlkette/);

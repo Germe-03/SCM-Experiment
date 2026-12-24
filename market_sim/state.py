@@ -262,6 +262,11 @@ class StateActor:
                     brand.reputation = max(0.0, brand.reputation - cfg.category_reputation_hit * (1 - brand.reputation))
 
     # -- takeovers and antitrust ----------------------------------------
+    def capacity_value(self, runner: SimulationRunner, firm_id: str) -> float:
+        """Price of a distressed firm in holding mode: only its capacity is paid."""
+        return max(0.0, self.cfg.price_per_capacity_unit * runner.long_run.price_index
+                   * runner.env._effective_capacity(firm_id))
+
     def takeovers(self, runner: SimulationRunner, state: RunState) -> None:
         cfg = self.cfg
         env = runner.env
@@ -301,8 +306,7 @@ class StateActor:
                             * env._effective_capacity(target.id) + t_rt.cash)
                 if groups is not None:
                     # Holding mode: the target stays a firm and keeps its cash and debts; only the capacity is paid.
-                    price = max(0.0, cfg.price_per_capacity_unit * runner.long_run.price_index
-                                * env._effective_capacity(target.id))
+                    price = self.capacity_value(runner, target.id)
                 offers.append({"target": target.id, "name": target.name, "stage": stage, "price": price,
                                "year": year, "reason": "Verlustjahre" if t_rt.consecutive_loss_years
                                >= cfg.distress_loss_years else "Zahlungsnot"})

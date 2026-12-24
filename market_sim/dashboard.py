@@ -40,6 +40,9 @@ def write_dashboard_html(data: dict, path: str | Path) -> Path:
             .replace("__EXPORT__", Path(__file__).with_name("dashboard_export.js").read_text(encoding="utf-8"))
             .replace("__INSIGHTS__", Path(__file__).with_name("dashboard_insights.js").read_text(encoding="utf-8"))
             .replace("__BOTTLENECKS__", Path(__file__).with_name("dashboard_bottlenecks.js").read_text(encoding="utf-8"))
+            .replace("__LOOK__", "\n".join(Path(__file__).with_name(name).read_text(encoding="utf-8") for name in (
+                "dashboard_legend.js", "dashboard_stakes.js", "dashboard_holding_finance.js",
+                "dashboard_commodity.js", "dashboard_rndmodel.js", "dashboard_rndtree.js", "dashboard_state.js")))
             .replace("__SEARCH__", Path(__file__).with_name("dashboard_search.js").read_text(encoding="utf-8"))
             .replace("__CONTRACTS__", Path(__file__).with_name("dashboard_contracts.js").read_text(encoding="utf-8"))
             .replace("__HOLDINGS__", Path(__file__).with_name("dashboard_holdings.js").read_text(encoding="utf-8"))
@@ -81,8 +84,8 @@ section[role=tabpanel]{display:none}section[role=tabpanel].active{display:block}
 h2{font-size:20px;margin:0 0 6px}h3{font-size:14px;margin:0 0 8px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
 .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow)}
-.kpi span{display:block;color:var(--muted);font-size:12px}.kpi b{display:block;font-size:22px;margin-top:2px;font-variant-numeric:tabular-nums}
-.kpi small{color:var(--muted)}.up{color:var(--good)}.down{color:var(--bad)}
+.kpi span{display:block;color:var(--muted);font-size:12px}.kpi{container-type:inline-size}.kpi b{display:block;font-size:clamp(15px,12.5cqi,22px);margin-top:2px;font-variant-numeric:tabular-nums}
+.kpi small{color:var(--muted)}.kpi small.up{color:var(--good)}.kpi small.down{color:var(--bad)}.up{color:var(--good)}.down{color:var(--bad)}
 .grid,.kpis,.card:has(+ .grid),div:has(> .card:last-child):has(+ .grid){margin-bottom:16px}
 .grid{display:flex;flex-wrap:wrap;gap:16px}
 .grid>*{flex:1 1 calc(50% - 8px);min-width:0}
@@ -107,14 +110,13 @@ th{background:var(--soft);position:sticky;top:0;font-weight:600;font-size:12px;c
 th.sort{cursor:pointer}th.sort::after{content:" ↕";opacity:.4}th.asc::after{content:" ↑";opacity:1}th.desc::after{content:" ↓";opacity:1}
 td.num,th.num{text-align:right}tbody tr.click{cursor:pointer}tbody tr.click:hover{background:var(--soft)}tr.current{background:var(--soft)}
 #fm-table th:first-child,#fm-table td:first-child{position:sticky;left:0;z-index:1;background:var(--panel)}#fm-table th:first-child{z-index:2;background:var(--soft)}#fm-table tr.current td:first-child,#fm-table tr.click:hover td:first-child{background:var(--soft)}
-.kpi b{white-space:nowrap}#fm-detail .kpi b{font-size:20px}
+.kpi b{white-space:nowrap}#fm-detail .kpi b{font-size:clamp(15px,12.5cqi,20px)}
 .chips{display:flex;gap:6px;flex-wrap:wrap}.chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:4px 12px;cursor:pointer;font-size:13px}
-.chip[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
+.chip{color:var(--muted)}.chip:hover{color:var(--ink)}.chip[aria-pressed=true]{background:var(--soft);border-color:var(--muted);color:var(--ink)}.chip[aria-pressed=false] .dot{opacity:.25}
 #ev-themes .chip[aria-pressed=mixed]{border:1px dashed var(--brand);background:var(--soft)}
 #ev-themes .chip[aria-pressed=mixed]::before{content:"− ";font-weight:bold}
 #tab-events summary{cursor:pointer;margin:10px 0}#ev-types .chips{margin:5px 0 12px}
 .chip .x{margin-left:6px;opacity:.7}
-.chip[aria-pressed=true] .dot{box-shadow:0 0 0 2px var(--brand-ink)}
 #sx-period{gap:0;display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 #sx-period .chip{border:0;border-radius:0;padding:6px 18px}
 .switch-line{display:inline-flex;align-items:center;gap:6px;margin:4px 14px 4px 0;font-size:13px}
@@ -127,7 +129,23 @@ td.num,th.num{text-align:right}tbody tr.click{cursor:pointer}tbody tr.click:hove
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
 .empty{color:var(--muted);text-align:center;padding:28px;border:1px dashed var(--line);border-radius:10px}
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
-.heat td,.heat th{text-align:center}.heat th:first-child{text-align:left}#bn-grid th:first-child,#bn-grid td:first-child{position:sticky;left:0;background:var(--panel);z-index:1}.heat td.lbl{text-align:left;color:var(--muted)}
+.sk-legend,.hl-legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:8px 0 14px;font-size:12px;color:var(--muted)}.sk-legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.sk-row{display:grid;grid-template-columns:minmax(110px,200px) 1fr 52px;gap:12px;align-items:center;padding:4px 0}.sk-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;color:var(--ink);text-decoration:none}.sk-name:hover{text-decoration:underline}
+.sk-bar{display:flex;height:24px;background:var(--soft);border-radius:6px;overflow:hidden}.sk-part{box-sizing:border-box;border-right:2px solid var(--panel);padding:0 8px;line-height:24px;font-size:12px;color:#0d1216;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}.sk-part:hover{filter:brightness(1.12)}:root[data-theme=light] .sk-part{color:#fff}
+.sk-total{text-align:right;font-variant-numeric:tabular-nums}#sk-more{margin-top:12px}
+.hc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}.hc-card{border:1px solid var(--line);border-radius:12px;padding:14px 16px}.hc-head{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.hc-head a{color:var(--ink);font-weight:600;text-decoration:none}.hc-head a:hover{text-decoration:underline}.hc-head span,.hc-cash span,.hc-sub small{color:var(--muted);font-size:12px;white-space:nowrap}
+.hc-cash{display:flex;justify-content:space-between;align-items:baseline;margin:6px 0 10px}.hc-cash b{font-size:17px;font-variant-numeric:tabular-nums}.hc-sub{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:8px 0;border-top:1px solid var(--line);cursor:pointer;font-size:13px}.hc-sub:hover .hc-name{text-decoration:underline}.hc-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hc-profit{font-variant-numeric:tabular-nums}
+.hc-bar{grid-column:1/-1;height:6px;background:var(--soft);border-radius:3px;overflow:hidden}.hc-bar i{display:block;height:100%;background:var(--c3);border-radius:3px}.hc-old{margin-top:14px;color:var(--muted)}.hc-old summary{cursor:pointer}
+.hl-row{display:grid;grid-template-columns:minmax(120px,230px) 1fr;gap:14px;align-items:center;min-height:28px}.hl-row>a{color:var(--ink);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hl-row>a:hover{text-decoration:underline}.hl-track{position:relative;height:20px;margin-right:8px}.hl-head .hl-track{display:flex;justify-content:space-between;color:var(--muted);font-size:12px}
+.hl-line{position:absolute;top:9px;height:2px;background:var(--line)}.hl-mark{position:absolute;top:5px;width:10px;height:10px;margin-left:-5px;border-radius:50%;box-sizing:border-box}.hl-legend .hl-mark{position:static;display:inline-block;margin:0 6px 0 0;vertical-align:-1px}.hl-mark.buy{background:var(--good)}.hl-mark.sell{background:var(--c4)}.hl-mark.support{width:4px;border-radius:2px;background:var(--c3);margin-left:-2px}.hl-mark.end{border:2px solid var(--bad)}
+.fs-line{display:grid;grid-template-columns:minmax(120px,170px) 1fr 108px;gap:12px;align-items:center;min-height:28px;font-size:13px}.fs-line em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.fs-line.plain{grid-template-columns:1fr auto;border-bottom:1px solid var(--line);min-height:36px}.fs-line.plain:last-child{border:0}.fs-bar{position:relative;height:14px;background:var(--soft);border-radius:3px}.fs-bar b{position:absolute;top:0;bottom:0;border-radius:3px;background:var(--c3)}
+.fs-line.cost{color:var(--muted)}.fs-line.cost .fs-bar b{background:var(--bad);opacity:.65}.fs-line.gain .fs-bar b,.fs-line.up .fs-bar b{background:var(--good)}.fs-line.down .fs-bar b{background:var(--bad)}.fs-line.sum{font-weight:600}.fs-line.up,.fs-line.down{color:var(--ink)}.fs-line.total em{color:var(--good)}.fs-line.total.down em{color:var(--bad)}.fs-bar.mid::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--muted)}
+.fs-bal{display:grid;grid-template-columns:1fr 1fr;gap:14px}.fs-col{display:flex;flex-direction:column;gap:3px;height:400px}.fs-col h4{margin:0 0 4px;font-size:13px;color:var(--muted);font-weight:500}.fs-part{flex-basis:0;min-height:26px;box-sizing:border-box;display:flex;justify-content:space-between;gap:8px;padding:4px 10px;border-left:4px solid var(--c);background:color-mix(in srgb,var(--c) 18%,transparent);border-radius:4px;font-size:13px;overflow:hidden}.fs-part b{white-space:nowrap;font-variant-numeric:tabular-nums}.fs-foot{color:var(--muted);margin:12px 0 0;font-size:13px}.fs-foot b{color:var(--ink)}
+.fs-bottle{display:flex;gap:3px;height:56px}.fs-seg{flex-basis:0;min-width:58px;box-sizing:border-box;padding:8px 10px;border-top:4px solid var(--c);background:color-mix(in srgb,var(--c) 18%,transparent);border-radius:4px;overflow:hidden}.fs-seg b,.fs-seg span{display:block;white-space:nowrap}.fs-seg span{font-size:12px;color:var(--muted)}
+@media(max-width:600px){.fs-line{grid-template-columns:110px 1fr 92px;gap:8px}.sk-row{grid-template-columns:100px 1fr 44px}.hl-row{grid-template-columns:110px 1fr}}
+.bn th,.bn td{white-space:nowrap}.bn .bn-strip{width:100%;min-width:150px}.bn-span{display:flex;justify-content:space-between;font-weight:400}.bn-bars{display:flex;align-items:stretch;gap:1px;height:26px;background:linear-gradient(var(--line),var(--line)) 0 10%/100% 1px no-repeat}
+.bn-bars i{flex:1;display:flex;align-items:flex-end}.bn-bars b{width:100%;background:var(--muted);opacity:.4;border-radius:1px 1px 0 0}.bn-bars i:hover b{opacity:.8}.bn-bars .tight b{background:var(--bad);opacity:1}.bn .bn-tight{color:var(--bad);font-weight:600}
+.heat td,.heat th{text-align:center}.heat th:first-child{text-align:left}.heat td.lbl{text-align:left;color:var(--muted)}
 .list{margin:0;padding:0;list-style:none}.list li{padding:8px 0;border-bottom:1px solid var(--line);display:flex;gap:10px}.list li:last-child{border:0}
 .list .yr{color:var(--muted);min-width:56px;font-variant-numeric:tabular-nums}
 .detail-head{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-bottom:12px}.detail-head h2{margin:0}
@@ -142,7 +160,33 @@ body:has(dialog[open]){overflow:hidden}
 .gl,.kpi span .gl{display:inline;font-size:inherit}.gl{text-decoration:underline dotted;text-decoration-thickness:1px;text-underline-offset:3px;cursor:help}
 #glossary{width:min(640px,95vw);max-height:90vh;overflow:auto;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:20px}#glossary::backdrop{background:#0008}#glossary dt{font-weight:600;margin-top:12px}#glossary dd{margin:2px 0 0;color:var(--muted)}
 #flow{width:min(1040px,96vw);max-height:94vh;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:inherit;padding:18px 22px;box-shadow:0 8px 30px #0003}
-#flow::backdrop{background:#0006}.flow-head{display:flex;gap:8px;align-items:center}.flow-head h3{margin:0;margin-right:auto}
+#firm-window{width:min(1240px,97vw);max-width:none;height:94vh;max-height:94vh;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:inherit;padding:0 18px 18px;box-shadow:0 12px 40px #0006}#firm-window::backdrop{background:#0009}#fm-detail>.card{border:0;box-shadow:none;background:none;padding:0}
+#fm-detail .detail-head{position:sticky;top:0;z-index:5;background:var(--bg);padding:16px 0 12px;border-bottom:1px solid var(--line);margin-bottom:14px}.fw-nav{display:flex;gap:6px;align-items:center;color:var(--muted);white-space:nowrap}
+#flow::backdrop{background:#0006}
+.rt-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}.rt-year{flex:1 1 180px;max-width:420px;accent-color:var(--brand)}.rt-year-out{min-width:58px;font-variant-numeric:tabular-nums;font-weight:600}.rt-play{min-width:44px}
+.rt-body{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:16px;align-items:start}.rt-canvas{overflow-x:auto}.rt-svg{display:block;width:100%;height:auto;margin:auto}.rt-detail{border:1px solid var(--line);border-radius:12px;padding:14px 16px;font-size:13px;position:sticky;top:215px;max-height:calc(100vh - 235px);overflow:auto}#firm-window .rt-detail>.rt-head:has([data-rt-firm]){display:none}#firm-window .rt-detail{top:90px;max-height:calc(94vh - 110px)}
+@media(max-width:1000px){.rt-body{grid-template-columns:1fr}.rt-detail{position:static;max-height:none}}
+.rt-block{fill:var(--soft);fill-opacity:.45;stroke:var(--line);stroke-opacity:.7}.rt-title{fill:var(--muted);font-size:12px;font-weight:600}
+.rt-link{fill:none;stroke:var(--line);stroke-width:3;stroke-linecap:round}.rt-link[data-done=true]{stroke:var(--good);stroke-opacity:.65}.rt-link.rt-onpath{stroke:var(--brand);stroke-width:4;stroke-opacity:1}
+.rt-node{cursor:pointer;outline:none}.rt-disc{fill:var(--panel);stroke:var(--line);stroke-width:1.5}.rt-ring-bg{fill:none;stroke:var(--line);stroke-width:4}.rt-ring,.rt-ring2{fill:none;stroke-width:4}.rt-ring{stroke:var(--good)}.rt-ring2{stroke:var(--c4)}
+.rt-icon{fill:none;stroke:var(--muted);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.rt-label{fill:var(--ink);font-size:11.5px;paint-order:stroke;stroke:var(--panel);stroke-width:5px;stroke-linejoin:round}.rt-count{fill:var(--muted);font-size:10px}
+.rt-node[data-state=implemented] .rt-disc{fill:color-mix(in srgb,var(--good) 22%,var(--panel));stroke:var(--good)}.rt-node[data-state=implemented] .rt-icon{stroke:var(--good)}
+.rt-node[data-state=researched] .rt-disc,.rt-node[data-state=running] .rt-disc{fill:color-mix(in srgb,var(--c4) 20%,var(--panel));stroke:var(--c4)}.rt-node[data-state=researched] .rt-icon,.rt-node[data-state=running] .rt-icon{stroke:var(--c4)}.rt-node[data-state=running] .rt-disc{stroke-dasharray:4 3}
+.rt-node[data-state=ready] .rt-disc{stroke:var(--brand);stroke-width:2.5}.rt-node[data-state=ready] .rt-icon{stroke:var(--brand)}.rt-node[data-state=patent] .rt-disc{stroke:var(--accent);stroke-width:2.5}.rt-node[data-state=patent] .rt-icon{stroke:var(--accent)}
+.rt-node[data-state=locked],.rt-node[data-state=open]{opacity:.62}.rt-node.rt-onpath{opacity:1}.rt-dim{opacity:.28!important}.rt-node:hover .rt-disc,.rt-node:focus-visible .rt-disc{stroke:var(--focus);stroke-width:3}.rt-sel .rt-ring-bg{stroke:var(--brand);stroke-width:5}
+.rt-badge circle{fill:var(--accent)}.rt-badge text{fill:#0d1216;font-size:11px;font-weight:700}.rt-lock{font-size:12px}
+.rt-head{display:flex;justify-content:space-between;gap:8px;align-items:start}.rt-head h4{margin:0;font-size:15px}.rt-effect{font-size:15px;font-weight:600;color:var(--good);margin:8px 0 12px}.rt-detail h5{margin:16px 0 6px;font-size:12px;color:var(--muted)}.rt-facts{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}.rt-facts dt{color:var(--muted)}.rt-facts dd{margin:0;text-align:right}
+.rt-path{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.rt-step{font-size:12px;padding:4px 10px}.rt-arrow{color:var(--muted)}.rt-spread{width:100%;height:auto}.rt-area{fill:var(--good);fill-opacity:.18}.rt-line{fill:none;stroke:var(--good);stroke-width:2}.rt-marker{stroke:var(--muted);stroke-dasharray:3 3}.rt-detail a{color:var(--brand)}.rt-top{margin:0;padding-left:18px}.rt-top li{margin:4px 0}.rt-top span,.rt-firms span{color:var(--muted)}.rt-firms{max-height:220px;overflow:auto}
+.rt-legend,.sg-legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px;font-size:12px;color:var(--muted)}.rt-key[data-state]::before,.rt-step[data-state]::before,.sg-legend i{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:var(--line)}[data-state=implemented]::before{background:var(--good)!important}[data-state=researched]::before,[data-state=running]::before{background:var(--c4)!important}[data-state=ready]::before{background:var(--brand)!important}[data-state=patent]::before{background:var(--accent)!important}
+.sg-bar{display:flex;gap:2px;height:16px;border-radius:8px;overflow:hidden;margin:10px 0}.sg-legend{margin:0 0 14px}.sg-dot-filled{background:var(--muted)!important}.sg-dot-open{background:none!important;border:1.5px solid var(--muted);box-sizing:border-box}
+.sg-cases{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}.sg-case,.sg-law{border:1px solid var(--line);border-radius:12px;padding:14px 16px}.sg-case h3{margin:0 0 6px;font-size:14px;color:var(--muted);font-weight:500}.sg-case strong{font-size:19px}.sg-meter{height:6px;border-radius:3px;background:var(--soft);margin:8px 0 14px;overflow:hidden}.sg-meter span{display:block;height:100%;background:var(--bad)}
+.sg-row{display:grid;grid-template-columns:62px 1fr auto;gap:10px;align-items:center;font-size:13px;margin:7px 0}.sg-row b{font-variant-numeric:tabular-nums;font-weight:500}.sg-row>span:first-child{color:var(--muted)}.sg-row-bar i{display:block;height:10px;min-width:2px;border-radius:3px;background:var(--good)}.sg-row-bar i[data-part=fine]{background:var(--bad)}.sg-row-bar i[data-part=damage]{background:var(--c4)}.sg-verdict{margin:12px 0 0;font-weight:600;color:var(--good)}.sg-verdict[data-good=true]{color:var(--accent)}
+.sg-firm{display:grid;grid-template-columns:minmax(120px,190px) minmax(120px,1fr) 170px 110px;gap:14px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);color:var(--ink);font:inherit;font-size:13px;padding:8px 6px;cursor:pointer}.sg-firm:hover{background:var(--soft)}.sg-firm>span:nth-of-type(2){color:var(--muted)}.sg-firm b{text-align:right;font-variant-numeric:tabular-nums}.sg-strip{width:100%;height:auto}@media(max-width:700px){.sg-firm{grid-template-columns:1fr auto}.sg-strip{grid-column:1/-1}}
+.sg-time{position:relative;height:44px;margin:14px 8px 20px;border-bottom:2px solid var(--line)}.sg-pin{position:absolute;bottom:-13px;transform:translateX(-50%);width:24px;height:24px;border-radius:50%;background:var(--brand);color:var(--brand-ink);font-size:12px;font-weight:700;display:grid;place-items:center}.sg-axis-first,.sg-axis-last{position:absolute;top:0;color:var(--muted);font-size:12px}.sg-axis-first{left:0}.sg-axis-last{right:0}.sg-axis-first::before,.sg-axis-last::before{content:"Jahr "}
+.sg-laws{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}.sg-law{position:relative;font-size:13px;padding-left:52px}.sg-law h3{margin:0;font-size:14px}.sg-law p{margin:2px 0 8px;color:var(--muted)}.sg-law-number{position:absolute;left:16px;top:14px;width:24px;height:24px;border-radius:50%;background:var(--brand);color:var(--brand-ink);font-weight:700;font-size:12px;display:grid;place-items:center}.sg-finding{display:grid;gap:2px;margin-top:10px}.sg-finding span:first-child{color:var(--muted)}
+.cm-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}.cm-tile{border:1px solid var(--line);border-radius:12px;padding:12px 14px}.cm-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.cm-head h4{margin:0;font-size:14px}.cm-head b{font-variant-numeric:tabular-nums}.cm-tile small{display:block;min-height:17px;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cm-svg{display:block;width:100%;height:auto;margin:6px 0}.cm-line{fill:none;stroke:var(--brand);stroke-width:1.8;stroke-linejoin:round}.cm-base{stroke:var(--muted);stroke-opacity:.5}.cm-min{fill:var(--good)}.cm-max{fill:var(--bad)}.cm-hit:hover{fill:var(--ink);fill-opacity:.12}.cm-foot{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)}
+.sg-more summary{cursor:pointer;font-weight:600}.sg-more>div{margin-top:14px}.sg-more .card{border:0;padding:0;box-shadow:none}.flow-head{display:flex;gap:8px;align-items:center}.flow-head h3{margin:0;margin-right:auto}
 #flow text:not([fill]){fill:currentColor}.flow-node[tabindex]{cursor:pointer}.flow-node.off{opacity:.4}.flow-node[tabindex]:hover rect,.flow-node:focus rect{stroke-width:3.5}.flow-node:focus{outline:none}
 #flow-detail h4{margin:6px 0}.flow-row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(80px,1fr) 7.5em;gap:12px;align-items:center;padding:5px 0;border-top:1px solid var(--line)}
 .flow-bar{height:8px;border-radius:4px;background:var(--soft)}.flow-bar span{display:block;height:8px;border-radius:4px}.flow-row .num{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
@@ -223,7 +267,7 @@ body:has(dialog[open]){overflow:hidden}
 </section>
 
 <section role="tabpanel" id="tab-firms">
- <button class="btn" id="structure-open" aria-haspopup="dialog" aria-controls="structure" style="float:right">Marktaufbau</button><h2>Firmen</h2><p class="lead">Alle Firmen, auch ausgeschiedene. Klicke auf eine Zeile für die Details.</p>
+ <button class="btn" id="structure-open" aria-haspopup="dialog" aria-controls="structure" style="float:right">Marktaufbau</button><h2>Firmen</h2><p class="lead">Alle Firmen, auch ausgeschiedene. Klicke auf eine Zeile, um die Firma in einem Fenster zu öffnen.</p>
  <div class="filters">
   <input type="search" id="fm-search" placeholder="Firma suchen …" aria-label="Firma suchen">
   <div class="chips" id="fm-stage" role="group" aria-label="Stufe"></div>
@@ -231,7 +275,6 @@ body:has(dialog[open]){overflow:hidden}
  </div>
  <div class="table-wrap"><table id="fm-table"></table></div>
  <div id="hg-firms" style="margin-top:20px"></div>
- <div id="fm-detail" style="margin-top:20px"></div>
 </section>
 
 <section role="tabpanel" id="tab-compare">
@@ -258,7 +301,7 @@ body:has(dialog[open]){overflow:hidden}
 <section role="tabpanel" id="tab-chain">
  <h2>Lieferkette</h2><p class="lead">Margen, Auslastung, Bestellschwankungen, Transportkosten, Rohstoffe und Strompreis pro Stufe. Post und Kuriere stehen im Reiter Kuriere.</p>
  <div class="grid">
-  <div class="card wide"><h3>Engpässe</h3><p class="hint">Mittlere Auslastung pro Jahr. Ein Ausrufezeichen heisst: über 90 % ausgelastet oder mehr als 5 % der Pakete verspätet. Dort staut sich die Ware.</p><div class="table-wrap" id="bn-grid"></div></div>
+  <div class="card wide"><h3>Engpässe</h3><p class="hint">Ein Balken pro Jahr, je höher, desto stärker ausgelastet. Rot heisst Engpass: über 90 % ausgelastet (Linie) oder mehr als 5 % der Pakete verspätet. Genaue Werte beim Darüberfahren.</p><div class="table-wrap" id="bn-grid"></div></div>
   <div class="card"><h3>Marge pro Stufe</h3><div class="chart"><canvas id="ch-margin"></canvas></div></div>
   <div class="card"><h3>Auslastung pro Stufe</h3><div class="chart"><canvas id="ch-util"></canvas></div></div>
   <div class="card"><h3>Verlorene Verkäufe</h3><div class="chart"><canvas id="ch-lost"></canvas></div></div>
@@ -266,7 +309,7 @@ body:has(dialog[open]){overflow:hidden}
   <div class="card"><h3>Transportkosten und Treibstoff</h3><div class="chart"><canvas id="ch-transport"></canvas></div></div>
   <div class="card"><h3>Eigene Flotte oder Transportdienst</h3><div class="chart"><canvas id="ch-service"></canvas></div></div>
   <div class="card wide"><h3>Ausbau, neue Standorte und Stilllegungen</h3><div class="chart"><canvas id="ch-build"></canvas></div></div>
-  <div class="card wide" id="cm-card"><h3>Rohstoffpreise</h3><p class="hint">Jährlicher Marktpreis in Prozent des Grundpreises. <span id="cm-bands"></span> Hohe Nachfrage erhöht die Preise leicht. In Klammern stehen die Produkte, die den Rohstoff benötigen.</p><p class="hint" id="cm-empty"></p><div class="chart"><canvas id="cm-chart"></canvas></div></div>
+  <div class="card wide" id="cm-card"><h3>Rohstoffpreise</h3><p class="hint">Jährlicher Marktpreis in Prozent des Grundpreises. <span id="cm-bands"></span> Hohe Nachfrage erhöht die Preise leicht. Alle Bilder haben dieselbe Skala, die unruhigsten Rohstoffe stehen zuerst. Die gestrichelte Linie ist der Grundpreis.</p><p class="hint" id="cm-empty"></p><div class="cm-tiles" id="cm-tiles"></div></div>
   <div class="card wide" id="el-card"><h3>Strompreis</h3><p class="hint">Strompreisindex (Jahresmittel, 100 = Grundpreis, Monatsschwankung) und Stromkosten aller Firmen pro Jahr.</p><p class="hint" id="el-empty"></p><div class="chart"><canvas id="el-chart"></canvas></div></div>
  </div>
 <section id="ct-section" hidden aria-labelledby="ct-title" style="margin-top:24px">
@@ -293,18 +336,21 @@ body:has(dialog[open]){overflow:hidden}
   <div class="card"><h3>Arbeitsmarkt</h3><p class="hint">Offene Stellen, abgeworbene Arbeitskräfte und Lohnniveau (1 = ohne Knappheit).</p><div class="chart"><canvas id="fi-labor"></canvas></div></div>
   <div class="card wide"><h3>Forschung, Umsetzung, Patentgebühren und Schadenersatz</h3><p class="hint">Alle Firmen zusammen. Schadenersatz: was Patentverletzer an die Inhaber zahlen. Forschung und Umsetzung geschätzt aus den abgeschlossenen Projekten.</p><div class="chart"><canvas id="fi-rnd"></canvas></div></div>
   <div class="card"><h3>Beteiligungen und Dividenden</h3><div class="chart"><canvas id="fi-stakes"></canvas></div></div>
-  <div class="card"><h3>Wer hält was (Ende des Zeitraums)</h3><div class="table-wrap"><table id="fi-holdings"></table></div></div>
-  <div class="card wide"><h3>Holdings und ihre Töchter (Ende der Simulation)</h3><p class="hint">Kasse der Holding und je Tochter Umsatz, Gewinn und Kasse im letzten Jahr. Die Börse handelt die Holding unter dem Kurs der Stammfirma.</p><div class="table-wrap"><table id="fi-groups"></table></div><h3>Geldflüsse der Holdings</h3><div class="table-wrap"><table id="fi-group-log"></table></div></div>
+  <div class="card wide"><h3>Wem gehört wer? (Ende des Laufs)</h3><div id="fi-holdings"></div></div>
+  <div class="card wide"><h3>Holdings und ihre Töchter (Ende der Simulation)</h3><p class="hint">Umsatz und Gewinn der Töchter im letzten Jahr, die Balken haben überall denselben Massstab. Die Börse handelt die Holding unter dem Kurs der Stammfirma.</p><div id="fi-groups"></div></div>
+  <div class="card wide"><h3>Käufe, Verkäufe und Hilfe der Holdings</h3><div id="fi-group-log"></div></div>
  </div>
 </section>
 <section role="tabpanel" id="tab-statements">
  <h2>Abschlüsse</h2><p class="lead">Erfolgsrechnung, Bilanz, Geldfluss und Kennzahlen je Firma und Jahr (Abschluss am Jahresende). Der Reingewinn enthält auch Lagerveränderung, Wertverlust der Lastwagen, Bussen und Steuern. Der Gewinn in den anderen Reitern ist ohne diese Posten.</p>
  <div class="filters"><label for="fs-firm">Firma: </label><select id="fs-firm"></select> <label for="fs-year">Jahr: </label><button class="btn" id="fs-prev" aria-label="Vorheriges Jahr">‹</button> <select id="fs-year"></select> <button class="btn" id="fs-next" aria-label="Nächstes Jahr">›</button> <a id="fs-back" href="#firms">Zur Firmendetailansicht</a></div>
+ <div class="kpis" id="fs-kpis" style="margin-bottom:16px"></div>
  <div class="grid">
-  <div class="card"><h3>Erfolgsrechnung</h3><div class="table-wrap"><table id="fs-income"></table></div></div>
-  <div class="card"><h3>Bilanz</h3><div class="table-wrap"><table id="fs-balance"></table></div></div>
-  <div class="card"><h3>Geldfluss</h3><div class="table-wrap"><table id="fs-cash"></table></div></div>
-  <div class="card"><h3>Kennzahlen und Kalkulation pro Flasche</h3><div class="table-wrap"><table id="fs-ratios"></table></div></div>
+  <div class="card"><h3>Erfolgsrechnung</h3><p class="hint">Vom Umsatz bis zum Reingewinn: Jeder Balken zeigt, was abgeht und was übrig bleibt.</p><div id="fs-income"></div></div>
+  <div class="card"><h3>Bilanz</h3><p class="hint">Links, was der Firma gehört. Rechts, womit es bezahlt ist.</p><div id="fs-balance"></div></div>
+  <div class="card wide"><h3>Preis pro Flasche</h3><div id="fs-bottle"></div></div>
+  <div class="card"><h3>Geldfluss</h3><div id="fs-cash"></div></div>
+  <div class="card"><h3>Kennzahlen</h3><div id="fs-ratios"></div></div>
   <div class="card wide"><h3>Umsatz, Betriebsgewinn und Reingewinn</h3><div class="chart"><canvas id="fs-chart"></canvas></div></div>
  </div>
 </section>
@@ -342,25 +388,27 @@ body:has(dialog[open]){overflow:hidden}
  </div>
 </section>
 <section role="tabpanel" id="tab-state">
- <h2>Staat</h2><p class="lead">Steuern, Straftaten, Bussen, Skandale und Wettbewerbsaufsicht.</p>
- <div class="kpis" id="st-kpis"></div><div id="st-ledger"></div>
+ <h2>Staat</h2><p class="lead">Womit der Staat Geld verdient, wer betrügt, welche Gesetze wirken und wo die Wettbewerbsaufsicht bremst.</p>
+ <div class="kpis" id="st-kpis"></div>
  <div class="grid">
-  <div class="card"><h3>Straftaten: begangen und entdeckt</h3><div class="chart"><canvas id="st-off"></canvas></div></div>
-  <div class="card"><h3>Steuern und Bussen</h3><div class="chart"><canvas id="st-money"></canvas></div></div>
-  <div class="card"><h3>Vergiftungen und Angst</h3><div class="chart"><canvas id="st-fear"></canvas></div></div>
-  <div class="card"><h3>Übernahmen und Wettbewerbsaufsicht</h3><div class="chart"><canvas id="st-tko"></canvas></div></div>
-  <div class="card wide"><h3>Gesetze</h3><p class="hint">Eine Folge wird erst gezeigt, wenn sie nach mindestens drei Jahren deutlich grösser ist als die normale Schwankung vor dem Gesetz.</p><div class="table-wrap"><table id="st-laws"></table></div></div>
+  <div class="card wide"><h3>Woher das Geld kommt</h3><div id="st-income"></div><div class="chart"><canvas id="st-money"></canvas></div></div>
+  <div class="card wide"><h3>Lohnt sich Betrug?</h3><p class="hint">Alle Straftaten im Zeitraum. Der Schaden ist eine Schätzung aus Reputationsverlust und Vorjahresumsatz.</p><div class="sg-cases" id="st-crime"></div></div>
+  <div class="card wide"><h3>Wer betrügt am häufigsten?</h3><p class="hint">Jeder Punkt ist eine Straftat. Klicke auf eine Zeile für die Firma.</p><div id="st-offenders"></div></div>
+  <div class="card wide"><h3>Gesetze und ihre Wirkung</h3><p class="hint">Eine Folge wird erst gezeigt, wenn sie nach mindestens drei Jahren deutlich grösser ist als die normale Schwankung vor dem Gesetz.</p><div id="st-laws"></div></div>
+  <div class="card"><h3>Wettbewerbsaufsicht und Skandale</h3><div id="st-control"></div></div>
+  <div class="card"><h3>Straftaten pro Jahr</h3><div class="chart"><canvas id="st-off"></canvas></div><h3 style="margin-top:22px">Übernahmen pro Jahr</h3><div class="chart"><canvas id="st-tko"></canvas></div></div>
   <div class="card wide"><h3>Patentverletzungen</h3><p class="hint">Wer eine patentierte Stufe ohne Erlaubnis nutzt, zahlt bei Entdeckung eine Busse an den Staat und Schadenersatz an den Inhaber.</p><div id="st-patents"></div></div>
-  <div class="card wide"><h3>Urteile und Eingriffe</h3><div class="table-wrap"><table id="st-table"></table></div></div>
+  <details class="card wide sg-more"><summary>Alle Straftaten einzeln</summary><div id="st-ledger"></div></details>
+  <details class="card wide sg-more"><summary>Alle Urteile und Eingriffe einzeln</summary><div class="table-wrap"><table id="st-table"></table></div></details>
  </div>
 </section>
 <section role="tabpanel" id="tab-rnd">
  <h2>Forschung &amp; Entwicklung</h2><p class="lead">Forschung und Umsetzung pro Firma: was erforscht, umgesetzt und patentiert wurde.</p>
  <div class="kpis" id="rd-kpis"></div>
  <div class="grid">
+  <div class="card wide"><h3>Forschungsbäume</h3><p class="hint">Klicke auf eine Stufe, um Wirkung, Kosten und Weg zu sehen. Wähle eine Firma, um ihren Stand und die nächsten Schritte zu sehen. Mit ▶ läuft die Verbreitung Jahr für Jahr ab.</p><div class="chips" id="rd-tree-chips" role="group" aria-label="Branche" style="margin-bottom:12px"></div><div id="rd-tree"></div></div>
   <div class="card"><h3>Projekte pro Jahr</h3><div class="chart"><canvas id="rd-count"></canvas></div></div>
   <div class="card"><h3>Ausgaben: Forschung, Umsetzung, Patente</h3><p class="hint">Aufteilung in Forschung und Umsetzung geschätzt aus den abgeschlossenen Projekten.</p><div class="chart"><canvas id="rd-spend"></canvas></div></div>
-  <div class="card wide"><h3>Forschungsbäume</h3><p class="hint">Pro Branche ein Baum. Pfeile zeigen, welche Stufe zuerst umgesetzt sein muss. Farbe: wie viele Firmen eine Stufe erforscht oder umgesetzt haben. Solange ein Patent läuft, dürfen andere die Stufe nicht umsetzen.</p><div class="chips" id="rd-tree-chips" role="group" aria-label="Branche" style="margin-bottom:10px"></div><div id="rd-tree" style="overflow-x:auto"></div></div>
   <div class="card wide"><h3>Patente</h3><div class="table-wrap"><table id="rd-patents"></table></div></div>
   <div class="card wide"><h3>Alle abgeschlossenen Projekte</h3><div class="table-wrap"><table id="rd-table"></table></div></div>
  </div>
@@ -373,7 +421,7 @@ body:has(dialog[open]){overflow:hidden}
   <div class="card"><h3>Posttarif und Bundesbeitrag</h3><div class="chart"><canvas id="tr-post"></canvas></div></div>
   <div class="card"><h3>Mittlere Verspätung (Tage)</h3><div class="chart"><canvas id="tr-delay"></canvas></div></div>
   <div class="card" id="tr-fleet-card"><h3>Lastwagen der Post und Kuriere</h3><p class="hint">Anzahl Lastwagen (Säulen) und Kosten dafür (Linie, CHF).</p><div class="chart"><canvas id="tr-carrier-fleet"></canvas></div></div>
-  <div class="card" style="align-self:flex-start;max-width:660px"><h3>Kuriere pro Region</h3><svg id="tr-map" viewBox="24 24 448 228" width="100%" role="img" aria-label="Kuriere pro Region"></svg></div>
+  <div class="card" id="tr-map-card" style="align-self:flex-start;max-width:660px"><h3>Kuriere pro Region</h3><svg id="tr-map" viewBox="24 24 448 228" width="100%" role="img" aria-label="Kuriere pro Region"></svg></div>
   <div class="card wide"><h3>Alle Transportanbieter</h3><div class="table-wrap"><table id="tr-table"></table></div></div>
  </div>
  <div id="trucks-box"></div>
@@ -393,6 +441,7 @@ body:has(dialog[open]){overflow:hidden}
 </main>
 <dialog id="glossary" aria-labelledby="glossary-title"><div class="flow-head"><h3 id="glossary-title">Begriffe</h3><button class="btn" id="glossary-close" aria-label="Begriffe schliessen">✕</button></div><dl id="glossary-list"></dl></dialog>
 <dialog id="structure" aria-labelledby="structure-title"><div class="flow-head"><h3 id="structure-title">Marktaufbau</h3><button class="btn" id="structure-close" aria-label="Marktaufbau schliessen">✕</button></div><p class="hint">Von der Gründung bis zum Austritt. Wähle einen Balken für die Details. Esc schliesst das Fenster.</p><p class="hint" id="ms-legend"></p><div class="table-wrap structure" id="ms-timeline" style="max-height:none"></div></dialog>
+<dialog id="firm-window" aria-label="Firma im Detail"><div id="fm-detail"></div></dialog>
 <dialog id="flow" aria-labelledby="flow-title"><div class="flow-head"><h3 id="flow-title"></h3><button class="btn" id="flow-prev" aria-label="Jahr davor">‹</button><button class="btn" id="flow-next" aria-label="Jahr danach">›</button><button class="btn" id="flow-close" aria-label="Schliessen">✕</button></div><div id="flow-body"></div><div id="flow-detail"></div><p class="hint" style="margin-top:10px">Schliessen mit Esc, Jahr wechseln mit den Pfeiltasten.</p></dialog>
 <button id="view-back" class="btn primary" aria-label="Zurück" title="Zurück" disabled>←</button>
 <button id="chat-open" class="btn primary" aria-haspopup="dialog" aria-controls="chat" aria-label="Fragen an die Daten" title="Fragen an die Daten"><span aria-hidden="true">💬</span><span class="label">Fragen</span></button>
@@ -481,7 +530,7 @@ const tabs=$$('nav.tabs button');
 // Keep the same view snapshots in our list and browser history. Scroll is updated
 // before each action, and while scrolling so native Back restores the last position.
 const viewHistory=[];let viewIndex=-1,restoringView=false,viewReady=false;
-function viewSnapshot(){return {tab:S.tab,fmFirm:S.fmFirm,cmp:[...S.cmp],flow:S.flow?{...S.flow}:null,structure:!!S.structure,structureScroll:$('#structure').scrollTop,range:{...range},scroll:window.scrollY,flowScroll:$('#flow').scrollTop}}
+function viewSnapshot(){return {tab:S.tab,fmFirm:S.fmFirm,cmp:[...S.cmp],flow:S.flow?{...S.flow}:null,structure:!!S.structure,structureScroll:$('#structure').scrollTop,range:{...range},scroll:window.scrollY,flowScroll:$('#flow').scrollTop,firmScroll:$('#firm-window').scrollTop}}
 function rememberView(){if(!viewReady||restoringView)return;viewHistory[viewIndex]=viewSnapshot();history.replaceState({dashboardView:viewIndex},'',viewHash())}
 // Header year range.
 function syncRange(){const first=years[0],last=years.at(-1),len=range.to-range.from+1;$('#from').value=range.from;$('#to').value=range.to;$('#range-prev').disabled=range.from<=first;$('#range-next').disabled=range.to>=last;
@@ -490,28 +539,29 @@ function setRange(from,to){range={from,to};syncRange();render();rememberView()}
 // Moves the window by its own length; at the ends it stops and keeps the length.
 function shiftRange(dir){const len=range.to-range.from+1,from=Math.max(years[0],Math.min(years.at(-1)-len+1,range.from+dir*len));setRange(from,from+len-1)}
 // Shareable address: #tab?von=11&bis=20&firma=id, only with parts that differ from the default.
-function viewHash(){const q=[];if(range.from!==years[0])q.push('von='+range.from);if(range.to!==years.at(-1))q.push('bis='+range.to);if(S.tab==='firms'&&S.fmFirm)q.push('firma='+encodeURIComponent(S.fmFirm));return '#'+S.tab+(q.length?'?'+q.join('&'):'')}
+function viewHash(){const q=[];if(range.from!==years[0])q.push('von='+range.from);if(range.to!==years.at(-1))q.push('bis='+range.to);if(S.fmFirm)q.push('firma='+encodeURIComponent(S.fmFirm));return '#'+S.tab+(q.length?'?'+q.join('&'):'')}
 function readHash(){const [name,query='']=location.hash.slice(1).split('?'),p={};for(const part of query.split('&')){const [k,v='']=part.split('=');p[k]=v}
  const year=(v,fallback)=>/^\d+$/.test(v||'')&&years.includes(+v)?+v:fallback;let from=year(p.von,years[0]),to=year(p.bis,years.at(-1));if(from>to){from=years[0];to=years.at(-1)}
  let id='';try{id=decodeURIComponent(p.firma||'')}catch(e){}
  const known=[D.firms,bankActors(),courierActors()].some(actors=>Object.prototype.hasOwnProperty.call(actors,id));
  return {tab:name==='people'?'market':name,from,to,firm:known?id:null}}
-function backState(){const button=$('#view-back'),parent=$('#structure').open?$('#structure'):$('#flow').open?$('#flow'):document.body;if(button.parentElement!==parent)parent.appendChild(button);button.disabled=viewIndex<=0}
+function backState(){const button=$('#view-back'),parent=$('#structure').open?$('#structure'):$('#flow').open?$('#flow'):$('#firm-window').open?$('#firm-window'):document.body;if(button.parentElement!==parent)parent.appendChild(button);button.disabled=viewIndex<=0}
 function navigateView(change){if(restoringView){change();return}rememberView();change();if(!viewReady)return;viewHistory.splice(viewIndex+1);viewHistory.push(viewSnapshot());viewIndex=viewHistory.length-1;history.pushState({dashboardView:viewIndex},'',viewHash());backState()}
 function showTab(name,focus=false){if(name==='structure'){showTab('firms',focus);renderStructureDialog();return}if(name==='people')name='market';if(name==='transport')name='couriers';if(!tabs.some(b=>b.dataset.tab===name))name='overview';
  if(name==='statements'&&S.tab!==name)S.fsFirm=S.fsYear=null;
  S.tab=name;
  tabs.forEach(b=>{const on=b.dataset.tab===name;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;if(on)document.title=b.textContent+' · Getränkemarkt Schweiz';if(on&&focus)b.focus();if(on&&window.innerWidth<=900){const n=b.parentElement,r=b.getBoundingClientRect(),nr=n.getBoundingClientRect();n.scrollLeft+=r.left-nr.left-(nr.width-r.width)/2}});
  $$('section[role=tabpanel]').forEach(p=>p.classList.toggle('active',p.id==='tab-'+name));render()}
-function openTab(name,focus=false){navigateView(()=>{hideStructure();S.flow=null;if($('#flow').open)$('#flow').close();showTab(name,focus);window.scrollTo({top:0,behavior:'instant'})})}
-function restoreView(index){const v=viewHistory[index];if(!v)return;restoringView=true;viewIndex=index;S.fmFirm=v.fmFirm;S.cmp=[...v.cmp];store.set('cmp',S.cmp);hideStructure();range={...v.range};syncRange();S.flow=null;if($('#flow').open)$('#flow').close();showTab(v.tab);if(v.flow)openFlow(v.flow.id,v.flow.year,v.flow.sel);if(v.structure)renderStructureDialog();backState();requestAnimationFrame(()=>{window.scrollTo({top:v.scroll,behavior:'instant'});$('#flow').scrollTop=v.flowScroll||0;$('#structure').scrollTop=v.structureScroll||0;restoringView=false})}
+function openTab(name,focus=false){navigateView(()=>{hideStructure();S.fmFirm=null;S.flow=null;if($('#flow').open)$('#flow').close();showTab(name,focus);window.scrollTo({top:0,behavior:'instant'})})}
+function restoreView(index){const v=viewHistory[index];if(!v)return;restoringView=true;viewIndex=index;S.fmFirm=v.fmFirm;S.cmp=[...v.cmp];store.set('cmp',S.cmp);hideStructure();range={...v.range};syncRange();S.flow=null;if($('#flow').open)$('#flow').close();showTab(v.tab);if(v.flow)openFlow(v.flow.id,v.flow.year,v.flow.sel);if(v.structure)renderStructureDialog();backState();requestAnimationFrame(()=>{window.scrollTo({top:v.scroll,behavior:'instant'});$('#flow').scrollTop=v.flowScroll||0;$('#firm-window').scrollTop=v.firmScroll||0;$('#structure').scrollTop=v.structureScroll||0;restoringView=false})}
 $('#view-back').onclick=()=>{if(viewIndex>0){rememberView();history.back()}};
 window.addEventListener('scroll',()=>{if(viewReady&&!restoringView)viewHistory[viewIndex]=viewSnapshot()},{passive:true});
+$('#firm-window').addEventListener('scroll',()=>{if(viewReady&&!restoringView)viewHistory[viewIndex]=viewSnapshot()},{passive:true});
 $('#flow').addEventListener('scroll',()=>{if(viewReady&&!restoringView)viewHistory[viewIndex]=viewSnapshot()},{passive:true});
 tabs.forEach((b,i)=>{b.id='t-'+b.dataset.tab;b.setAttribute('aria-controls','tab-'+b.dataset.tab);b.onclick=()=>openTab(b.dataset.tab);
  b.onkeydown=e=>{const k={ArrowRight:1,ArrowLeft:-1}[e.key];if(k&&!e.altKey){e.preventDefault();openTab(tabs[(i+k+tabs.length)%tabs.length].dataset.tab,true)}}});
 window.addEventListener('popstate',e=>{if(Number.isInteger(e.state?.dashboardView)&&viewHistory[e.state.dashboardView])restoreView(e.state.dashboardView)});
-window.addEventListener('hashchange',()=>{if(Number.isInteger(history.state?.dashboardView)&&viewHistory[history.state.dashboardView])return;const h=readHash();if(h.tab===S.tab&&h.from===range.from&&h.to===range.to&&(S.tab!=='firms'||h.firm===(S.fmFirm||null)))return;rememberView();hideStructure();range={from:h.from,to:h.to};syncRange();if(h.tab==='firms')S.fmFirm=h.firm;showTab(h.tab);S.flow=null;if($('#flow').open)$('#flow').close();window.scrollTo({top:0,behavior:'instant'});viewHistory.splice(viewIndex+1);viewHistory.push(viewSnapshot());viewIndex=viewHistory.length-1;history.replaceState({dashboardView:viewIndex},'',viewHash());backState()});
+window.addEventListener('hashchange',()=>{if(Number.isInteger(history.state?.dashboardView)&&viewHistory[history.state.dashboardView])return;const h=readHash();if(h.tab===S.tab&&h.from===range.from&&h.to===range.to&&h.firm===(S.fmFirm||null))return;rememberView();hideStructure();range={from:h.from,to:h.to};syncRange();S.fmFirm=h.firm;showTab(h.tab);S.flow=null;if($('#flow').open)$('#flow').close();window.scrollTo({top:0,behavior:'instant'});viewHistory.splice(viewIndex+1);viewHistory.push(viewSnapshot());viewIndex=viewHistory.length-1;history.replaceState({dashboardView:viewIndex},'',viewHash());backState()});
 
 function hideStructure(){S.structure=false;if($('#structure').open)$('#structure').close()}
 function renderStructureDialog(){S.structure=true;renderStructure();if(!$('#structure').open)$('#structure').showModal()}
@@ -529,8 +579,8 @@ function chart(id,cfg){const el=document.getElementById(id);if(!el)return;const 
  if(el.closest('.card')?.style?.display==='none')return;const heavy=cfg.data.datasets.reduce((n,d)=>n+(d.data?.length||0),0)>3000;el.setAttribute('role','img');el.setAttribute('aria-label',el.closest('.card')?.querySelector('h3')?.textContent||id);
  if(!window.Chart){charts.push(offlineChart(el,cfg));return}
  Chart.defaults.color=css('--muted');Chart.defaults.borderColor=css('--line');Chart.defaults.font.family='system-ui,-apple-system,Segoe UI,sans-serif';
- const o=cfg.options||{};Chart.defaults.locale='de-CH';cfg.options={responsive:true,maintainAspectRatio:false,animation:heavy||matchMedia('(prefers-reduced-motion: reduce)').matches?false:{duration:250},interaction:{mode:'index',intersect:false},
-  plugins:{legend:{display:cfg.data.datasets.length>1,labels:{boxWidth:12,usePointStyle:true}},tooltip:{itemSort:(a,b)=>b.parsed.y-a.parsed.y},...(o.plugins||{})},...o};
+ const o=cfg.options||{};Chart.defaults.locale='de-CH';cfg.options={responsive:true,maintainAspectRatio:false,animation:heavy||matchMedia('(prefers-reduced-motion: reduce)').matches?false:{duration:250},interaction:{mode:'index',intersect:false},...o,
+  plugins:{...o.plugins,legend:{display:cfg.data.datasets.length>1,align:'start',...o.plugins?.legend,labels:{...legendLabels(),...o.plugins?.legend?.labels}},tooltip:{itemSort:(a,b)=>b.parsed.y-a.parsed.y,...o.plugins?.tooltip}}};
  applyUnits(id,cfg);charts.push(new Chart(el,cfg))}
 // Hover mode for side-by-side stacks: the bar nearest to the mouse decides which stack is shown.
 if(window.Chart)Chart.Interaction.modes.stack=(chart,e,opts,useFinal)=>{const near=Chart.Interaction.modes.nearest(chart,e,{axis:'x',intersect:false},useFinal);if(!near.length)return[];
@@ -546,10 +596,10 @@ const CHART_UNITS={'ov-profit':{y:'CHF',y2:'Service-Level (%)'},'ov-firms':{y:'A
 'ch-transport':{y:'CHF',y2:'Treibstoffindex|'},'ch-service':{y:'Anzahl Firmen',y2:'Geschädigte Einheiten|Einheiten'},'ch-build':{y:'Anzahl Ausbauten / Standorte'},
 'fi-stakes':{y:'Anzahl Beteiligungen',y2:'Dividenden (CHF)'},'fi-policy':{y:'Zins, Teuerung, Lücke (%)'},'fi-bank-equity':{y:'CHF'},'fi-bank-balances':{y:'CHF'},'fi-firm-cash':{y:'CHF'},
 'fi-labor':{y:'Anzahl Stellen / Arbeitskräfte|',y2:'Lohnindex|'},'fi-negative':{y:'CHF'},'fi-debt':{y:'CHF'},'fi-interest':{y:'CHF'},'fi-churn':{y:'Anzahl Firmen / Wechsel|'},'fi-hhi':{y:'HHI-Index|'},
-'fi-rnd':{y:'CHF'},'rd-spend':{y:'CHF'},'rd-count':{y:'Anzahl Projekte'},'st-off':{y:'Anzahl Straftaten'},'st-money':{y:'CHF'},'st-fear':{y:'Anzahl Vergiftungen',y2:'Nachfrageminus (%)'},'st-tko':{y:'Anzahl Fälle'},
+'fi-rnd':{y:'CHF'},'rd-spend':{y:'CHF'},'rd-count':{y:'Anzahl Projekte'},'st-off':{y:'Anzahl Straftaten'},'st-money':{y:'CHF'},'st-tko':{y:'Anzahl Fälle'},
 'ba-loans':{y:'CHF'},'ba-new':{y:'CHF',y2:'Anzahl Neukredite'},'ba-defaults':{y:'CHF'},'ba-interest':{y:'CHF'},'ba-deposit':{y:'CHF'},'fi-pd':{y:'CHF',y2:'Gewinnvortrag (CHF)'},'ba-leasing':{y:'CHF',y2:'Anzahl Leasingverträge'},
 'ct-share':{y:'Anteil (%)'},'ct-flow':{y:'Anzahl Verträge'},
-'cm-chart':{y:'~Rohstoffpreisindex (%)'},'el-chart':{y:'~Strompreisindex (%)',y2:'CHF'},'tr-shares':{y:'~Anteil am Transport (%)'},'tr-delay':{y:'Verzögerung (Tage)'},
+'el-chart':{y:'~Strompreisindex (%)',y2:'CHF'},'tr-shares':{y:'~Anteil am Transport (%)'},'tr-delay':{y:'Verzögerung (Tage)'},
 'tr-fleet':{y:'Anzahl Lastwagen'},'tr-dealer-rev':{y:'CHF'},'tr-dealer-jobs':{y:'Anzahl Aufträge / Verträge'},'tr-carrier-fleet':{y:'Anzahl Lastwagen'},'tr-carrier-cost':{y:'CHF'},'tr-flow':{y:'Anzahl Lastwagen'},'tr-price':{y:'CHF'}};
 // Decimals needed so that neighbouring ticks (spaced by step) never print the same text.
 const stepDigits=s=>{let d=0;while(d<6&&Math.abs(s*10**d-Math.round(s*10**d))>1e-6*s*10**d)d++;return d};
@@ -606,6 +656,7 @@ function wireFirmLinks(root){root.querySelectorAll('[data-firm]').forEach(r=>{r.
 
 __INSIGHTS__
 __BOTTLENECKS__
+__LOOK__
 // --- Überblick -----------------------------------------------------------
 function renderOverview(){const s=sys(),first=s[0],last=s.at(-1);const e=evs();
  const active=STAGES.reduce((a,st)=>a+(last['active_firms_'+st]||0),0);
@@ -661,8 +712,18 @@ function bankActors(){if(bankActors.cache)return bankActors.cache;const actors={
  if(!actors[key])actors[key]={id:key,bank_id:r.bank_id,name:r.name,stage:'bank',entry_year:Math.max(1,r.founded_year||r.year),exit_year:null,yearly:[]};
  const f=actors[key];f.yearly.push(r);if(!r.active)f.exit_year=f.exit_year==null?r.year:Math.min(f.exit_year,r.year)}
  for(const f of Object.values(actors))f.yearly.sort((a,b)=>a.year-b.year);return bankActors.cache=actors}
-function showActor(id){navigateView(()=>{hideStructure();S.fmFirm=bankActors()['bank:'+id]?'bank:'+id:courierActors()[id]?id:id;S.flow=null;if($('#flow').open)$('#flow').close();showTab('firms');$('#fm-detail').scrollIntoView({block:'start',behavior:'instant'})})}
-function closeActor(){navigateView(()=>{S.fmFirm=null;renderFirms()})}
+// A firm, bank or courier opens in a window above the current tab. S.fmFirm says which one, null = closed.
+function showActor(id){navigateView(()=>{hideStructure();S.fmFirm=S.lastFirm=bankActors()['bank:'+id]?'bank:'+id:id;S.flow=null;if($('#flow').open)$('#flow').close();syncFirmWindow();$('#firm-window').scrollTop=0})}
+function closeActor(){navigateView(()=>{S.fmFirm=null;syncFirmWindow()})}
+function destroyIn(root){for(let i=charts.length-1;i>=0;i--)if(charts[i].canvas&&root.contains(charts[i].canvas))charts.splice(i,1)[0].destroy()}
+function syncFirmWindow(){const w=$('#firm-window'),id=S.fmFirm;
+ $$('#fm-table tr[data-actor]').forEach(r=>r.classList.toggle('current',r.dataset.actor===id));
+ if(!id){destroyIn(w);$('#fm-detail').innerHTML='';if(w.open)w.close();return}
+ if(!w.open)w.showModal();renderFirmDetail()}
+$('#firm-window').addEventListener('cancel',e=>{e.preventDefault();closeActor()});
+$('#firm-window').addEventListener('click',e=>{if(e.target.id==='firm-window')closeActor()});
+$('#firm-window').addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey||e.target.closest('input,select,textarea,[data-stage]'))return;
+ const b=e.key==='ArrowLeft'?$('#fw-prev'):e.key==='ArrowRight'?$('#fw-next'):null;if(b&&!b.disabled){e.preventDefault();b.click()}});
 function bankRatio(b){const assets=Math.max(b.loans||0,(b.deposits||0)+(b.equity||0));return assets>0?b.equity/assets:null}
 function bankLink(id,name){return `<a href="#firms" data-bank="${esc(id)}">${esc(name)}</a>`}
 function actorLabel(id){const bank=bankActors()[id]||bankActors()['bank:'+id];return bank?bankLink(bank.bank_id,bank.name):esc(fname(id))}
@@ -679,10 +740,10 @@ function renderFirms(){
  let ids=Object.keys(actors).filter(id=>{const f=actors[id];return f.entry_year<=range.to&&S.fmStage.has(fmGroup(f))&&(S.fmStatus==='all'||(S.fmStatus==='active')===!exited(f))&&(!q||f.name.toLowerCase().includes(q)||id.toLowerCase().includes(q))});
  const val=(id,k)=>{const f=actors[id],bank=f.stage==='bank',cour=f.stage==='courier',y=f.yearly.filter(r=>inRange(r.year)),l=y.at(-1)||{},gone=exited(f)&&f.exit_year<range.from;return{name:f.name,stage:FM_GROUPS.indexOf(fmGroup(f)),category:catLabel(f),region:f.region||'–',arch:bank||cour?'–':l.archetype||f.archetype,revenue:gone?null:sumBy(y,'revenue'),profit:gone?null:sumBy(y,'profit'),cash:bank?l.equity:l.cash,share:bank?l.deposit_share:l.market_share,status:exited(f)?f.exit_year:0}[k]};
  const [sk,sd]=S.fmSort;ids.sort((a,b)=>{const x=val(a,sk),y=val(b,sk);return x==null?y==null?0:1:y==null?-1:(x>y?1:x<y?-1:0)*sd});
+ S.fmIds=ids;
  $('#fm-table').innerHTML=`<thead><tr>${cols.map(([k,l,n])=>`<th class="sort ${n?'num':''} ${sk===k?(sd>0?'asc':'desc'):''}" data-k="${k}" tabindex="0">${l}</th>`).join('')}</tr></thead><tbody>${ids.length?ids.map(id=>{const f=actors[id],bank=f.stage==='bank';return`<tr class="click ${S.fmFirm===id?'current':''}" data-actor="${esc(id)}"><td><span class="dot" style="background:${stageColor()[fmGroup(f)]}"></span>${esc(f.name)}</td><td>${esc(fmGroupLabel(fmGroup(f)))}</td><td>${esc(catLabel(f))}${f.importer?' (Import)':''}</td><td>${esc(REGION[f.region]||val(id,'region'))}</td><td>${esc(ARCH[val(id,'arch')]||val(id,'arch'))}</td><td class="num" data-value="${val(id,'revenue')}">${chf(val(id,'revenue'))}</td><td class="num" data-value="${val(id,'profit')}">${chf(val(id,'profit'))}</td><td class="num" data-value="${val(id,'cash')}">${chf(val(id,'cash'))}</td><td class="num" data-value="${val(id,'share')==null?'':(val(id,'share'))*100}">${pct(val(id,'share'))}${bank?'<small> Einlagen</small>':''}</td><td><span class="badge ${exited(f)?'off':'ok'}">${exited(f)?(bank?'pleite':'ausgeschieden')+' in Jahr '+f.exit_year:'aktiv'}</span><small> im Markt seit Jahr ${f.entry_year}</small></td></tr>`}).join(''):`<tr><td colspan="10">${empty('Keine Firma, Bank oder Kurier passt zu Suche und Filter.')}</td></tr>`}</tbody>`;
  $$('#fm-table th.sort').forEach(th=>{const go=()=>{const k=th.dataset.k;S.fmSort=[k,S.fmSort[0]===k?-S.fmSort[1]:(['name','stage','category','region','arch'].includes(k)?1:-1)];renderFirms()};th.onclick=go;th.onkeydown=e=>{if(e.key==='Enter')go()}});
- $$('#fm-table tr[data-actor]').forEach(r=>{r.tabIndex=0;const go=()=>{showActor(r.dataset.actor)};r.onclick=go;r.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}}});
- renderFirmDetail();$$('#fm-detail [data-close-actor]').forEach(b=>b.onclick=closeActor)}
+ $$('#fm-table tr[data-actor]').forEach(r=>{r.tabIndex=0;const go=()=>{showActor(r.dataset.actor)};r.onclick=go;r.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}}});}
 // Couriers come from the carrier reports; keys are namespaced only in the UI.
 function courierActors(){if(courierActors.cache)return courierActors.cache;const actors={},total={};for(const r of D.carriers||[])total[r.year]=(total[r.year]||0)+(+r.units||0);
  for(const r of (D.carriers||[]).filter(r=>r.kind==='courier')){const key='courier:'+r.carrier;
@@ -750,10 +811,14 @@ function renderExit(id){const box=$('#fd-exit'),a=(D.exit_analysis||{})[id];if(!
  ${a.drivers.length?`<div style="display:grid;gap:8px;max-width:640px">${a.drivers.map(d=>`<div><div style="display:flex;justify-content:space-between"><span>${esc(d.label_de)}</span><span>${chf(d.value)}</span></div><div style="height:8px;border-radius:4px;background:var(--soft)"><div style="height:8px;border-radius:4px;width:${Math.round(d.value/max*100)}%;background:var(--bad)"></div></div></div>`).join('')}</div>`:''}
  ${a.events.length?`<p class="hint" style="margin-top:10px">In derselben Zeit: ${a.events.slice(-6).map(e=>`Jahr ${e.year} ${esc(EVENT[e.event]||e.event)}${e.firm?' ('+esc(fname(e.firm))+')':''}`).join(' · ')}</p>`:''}
  <p class="hint">Die Treiber sind Buchhaltungszahlen der letzten Jahre, kein Beweis einer einzelnen Ursache.</p>`}
-function renderFirmDetail(){const root=$('#fm-detail');destroy();if(S.tab!=='firms')return;const id=S.fmFirm;
- if(id?.startsWith('bank:')){renderBankDetail(id.slice(5));return}
- if(id?.startsWith('courier:')){renderCourierDetail(id.slice(8));return}
- if(!id||!firm(id)){root.innerHTML=empty('Wähle oben eine Firma, um ihre Entwicklung zu sehen.');return}
+// Close button plus paging through the firm list as it is currently filtered and sorted.
+function wireClose(){const root=$('#fm-detail'),close=root.querySelector('[data-close-actor]'),list=S.fmIds||[],i=list.indexOf(S.fmFirm);if(!close)return;close.onclick=closeActor;if(i<0)return;
+ close.insertAdjacentHTML('afterend',`<span class="fw-nav"><button class="btn" id="fw-prev" aria-label="Vorherige Firma der Liste"${i?'':' disabled'}>‹</button><small>${i+1} von ${list.length}</small><button class="btn" id="fw-next" aria-label="Nächste Firma der Liste"${i<list.length-1?'':' disabled'}>›</button></span>`);
+ $('#fw-prev').onclick=()=>showActor(list[i-1]);$('#fw-next').onclick=()=>showActor(list[i+1])}
+function renderFirmDetail(){const root=$('#fm-detail');destroyIn(root);const id=S.fmFirm;
+ if(id?.startsWith('bank:')){renderBankDetail(id.slice(5));wireClose();return}
+ if(id?.startsWith('courier:')){renderCourierDetail(id.slice(8));wireClose();return}
+ if(!id||!firm(id)){root.innerHTML=empty('Diese Firma gibt es in diesem Lauf nicht.');return}
  const f=firm(id),y=f.yearly.filter(r=>inRange(r.year)),l=y.at(-1)||{};const inCmp=(S.cmp||[]).includes(id);
  // KPI year: the last one in the range in which the firm was still active.
  const kl=[...y].reverse().find(r=>activeInYear(f,r.year))||l,rowOf=p=>p.yearly.find(r=>r.year===kl.year)||{};
@@ -771,8 +836,8 @@ function renderFirmDetail(){const root=$('#fm-detail');destroy();if(S.tab!=='fir
  ${firmCommodityHtml(id)}
  <div class="card wide" id="fd-exit" hidden></div>
  <div class="card wide"><h3>Entscheidungen</h3><p class="hint">Pro Jahr nur, was sich geändert hat, dazu Straftaten, Investitionen und Projekte.</p><div class="chips" id="fd-dec-filter" style="margin-bottom:10px"></div><ul class="list" id="fd-decisions" style="max-height:420px;overflow:auto"></ul></div></div></div>`;
- wireBankLinks(root);
- $$('#fm-detail [data-close-actor]').forEach(b=>b.onclick=closeActor);
+ wireBankLinks(root);wireFirmRndTree(root);
+ wireClose();
  $('#fd-statements').disabled=!D.financials?.[id]?.length;
  $('#fd-statements').onclick=()=>openTab('statements');
  $('#fd-cmp').disabled=!inCmp&&(S.cmp||[]).length>=6;
@@ -848,8 +913,7 @@ function renderChain(){renderBottlenecks();renderContracts();renderCommodities()
  lines('ch-service',[{label:'Firmen mit Transportdienst',get:x=>x.firms_using_service},{label:'Schäden (Einheiten)',get:x=>x.damaged_units,axis:'y2'}]);
  const s=sys();chart('ch-build',{type:'bar',data:{labels:s.map(x=>x.year),datasets:[{label:'Ausbauten',data:s.map(x=>x.expansions),backgroundColor:pal()[0]+'bb'},{label:'Neue Standorte',data:s.map(x=>x.new_sites),backgroundColor:pal()[2]+'bb'},{label:'Stilllegungen',data:s.map(x=>(D.events||[]).filter(e=>e.event==='capacity_reduced'&&e.year===x.year).length),backgroundColor:pal()[1]+'bb'}]},options:{scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true}}}})}
 function renderHoldings(){lines('fi-stakes',[{label:'Gehaltene Beteiligungen',get:x=>x.stakes_held},{label:'Dividenden',get:x=>x.dividends,axis:'y2',fmt:'chf'}]);
- const end=(D.holdings||[]).filter(h=>h.action==null&&h.year===Math.max(...(D.holdings||[]).filter(x=>x.action==null).map(x=>x.year),0));
- $('#fi-holdings').innerHTML='<thead><tr><th>Eigentümer</th><th>Beteiligung an</th><th class="num">Anteil</th><th class="num">Dividenden</th></tr></thead><tbody>'+(end.length?end.sort((a,b)=>b.share-a.share).map(h=>`<tr class="click" data-firm="${esc(h.owner)}"><td>${actorLabel(h.owner)}</td><td>${actorLabel(h.target)}</td><td class="num" data-value="${h.share==null?'':(h.share)*100}">${pct(h.share)}</td><td class="num" data-value="${h.dividends}">${chf(h.dividends)}</td></tr>`).join(''):`<tr><td colspan="4">${empty('Am Ende des Laufs hält keine Firma Anteile an einer anderen.')}</td></tr>`)+'</tbody>';wireFirmLinks($('#fi-holdings'))}
+ renderStakes()}
 function renderBanks(){
  lines('fi-policy',[{label:'Leitzins',get:x=>x.policy_rate},{label:'Teuerung',get:x=>x.inflation},{label:'Konjunkturlücke',get:x=>x.output_gap}],{fmt:'pct'});
  const history=D.banks||[],rows=history.filter(b=>inRange(b.year)),ids=[...new Set(rows.map(b=>b.bank_id))];
@@ -921,13 +985,13 @@ function firmCommodityHtml(id){const rows=(D.commodities||[]).filter(r=>inRange(
  const own=D.firms?.[id]&&D.commodity_by_category?.[D.firms[id].category],names=Object.keys(rows[0].prices).filter(n=>!own||n in own),pc=v=>v==null?'–':nf(v*100,0)+' %';
  const body=rows.map(r=>{const f=r.firms[id];return `<tr><td class="num">${r.year}</td>`+names.map(n=>`<td class="num" data-value="${f.stock[n]??0}">${nf(f.stock[n]??0,0)}</td><td class="num">${pc(f.avg_price?.[n])}</td><td class="num">${pc(r.prices[n])}</td>`).join('')+'</tr>'}).join('');
  return '<div class="card wide"><h3>Rohstofflager und Einkaufspreise</h3><p class="hint">Pro Rohstoff: Lagerbestand am Jahresende (Einheiten), durchschnittlicher Einkaufspreis und Marktpreis, jeweils in Prozent des Grundpreises.</p><div class="table-wrap"><table><thead><tr><th class="num">Jahr</th>'+names.map(n=>`<th class="num">${esc(CM_NAME[n]||n)}: Lager</th><th class="num">${esc(CM_NAME[n]||n)}: Ø Kauf</th><th class="num">${esc(CM_NAME[n]||n)}: Markt</th>`).join('')+'</tr></thead><tbody>'+body+'</tbody></table></div></div>'}
-function renderCommodities(){const rows=(D.commodities||[]).filter(r=>inRange(r.year)),names=rows.length?Object.keys(rows[0].prices):[];
+function renderCommodities(){const rows=(D.commodities||[]).filter(r=>inRange(r.year));
  $('#cm-bands').textContent=cmBandHint(D.meta?.commodity_bands);
  $('#cm-empty').textContent=rows.length?'':'Keine Rohstoffpreise im gewählten Zeitraum.';
- chart('cm-chart',{type:'line',data:{labels:rows.map(r=>'Jahr '+r.year),datasets:names.map((n,i)=>({label:cmLabel(n),data:rows.map(r=>r.prices[n]*100),borderColor:pal()[i%pal().length],pointRadius:3,borderWidth:2,tension:.2}))},options:{scales:{y:{suggestedMin:60,suggestedMax:150,ticks:{callback:v=>v+' %'}}}}});
+ renderCommodityTiles(rows);
  const el=rows.filter(r=>r.electricity);$('#el-empty').textContent=el.length?'':'Kein Strompreis im gewählten Zeitraum.';
  const total=r=>Object.values(r.electricity.cost||{}).reduce((a,b)=>a+b,0);
- chart('el-chart',{type:'line',data:{labels:el.map(r=>'Jahr '+r.year),datasets:[{label:'Strompreisindex (%)',data:el.map(r=>r.electricity.index*100),borderColor:pal()[0],pointRadius:3,borderWidth:2,tension:.2,yAxisID:'y'},{label:'Stromkosten aller Firmen (CHF)',data:el.map(total),borderColor:pal()[3],pointRadius:3,borderWidth:2,tension:.2,yAxisID:'y2'}]},options:{scales:{y:{suggestedMin:50,ticks:{callback:v=>v+' %'}},y2:{position:'right',grid:{display:false},...fmtAxis('chf')}}}})}
+ chart('el-chart',{type:'line',data:{labels:el.map(r=>r.year),datasets:[{label:'Strompreisindex (%)',data:el.map(r=>r.electricity.index*100),borderColor:pal()[0],pointRadius:0,borderWidth:2,tension:.2,yAxisID:'y'},{label:'Stromkosten aller Firmen (CHF)',data:el.map(total),borderColor:pal()[3],pointRadius:0,borderWidth:2,tension:.2,yAxisID:'y2'}]},options:{scales:{y:{suggestedMin:50,ticks:{callback:v=>v+' %'}},y2:{position:'right',grid:{display:false},...fmtAxis('chf')}}}})}
 function renderBankLoans(rows){
  const yrs=[...new Set(rows.map(b=>b.year))].sort((a,b)=>a-b),ids=[...new Set(rows.map(b=>b.bank_id))],name=id=>rows.find(b=>b.bank_id===id).name,
   cell=(id,y,k)=>rows.find(b=>b.bank_id===id&&b.year===y)?.[k]||0,total=(y,k)=>ids.reduce((a,id)=>a+cell(id,y,k),0),tick=fmtAxis('chf').ticks;
@@ -960,26 +1024,12 @@ function renderBankTab(){renderBanks();renderLeasing();renderBankLoans((D.banks|
  $('#ba-events').innerHTML=eventList((D.events||[]).filter(e=>inRange(e.year)&&(/^bank_|^credit_|^account_|^loan_|^lease_/.test(e.event)||e.event==='policy_rate_changed')))}
 function renderFirmCash(){const firms=Object.values(D.firms||{}).filter(f=>f.stage!=='bank');
  lines('fi-firm-cash',[{label:'Cash aller Firmen',get:x=>firms.filter(f=>inYear(f,x.year,true)).reduce((a,f)=>a+((f.yearly||[]).find(r=>r.year===x.year)?.cash||0),0)}],{fmt:'chf'})}
-function renderFinanceHoldings(){const t=$('#fi-groups');if(!t)return;const gs=(D.holding_groups||[]).slice().sort((a,b)=>(a.status===b.status?0:a.status==='active'?-1:1)||String(a.name).localeCompare(String(b.name)));
- if(!gs.length){t.innerHTML='<tbody><tr><td>Keine Holdings in dieser Simulation.</td></tr></tbody>';}
- else{let h='<thead><tr><th>Holding / Tochter</th><th>Status</th><th class="num">Umsatz</th><th class="num">Gewinn</th><th class="num">Kasse</th></tr></thead><tbody>';
- gs.forEach(g=>{const subs=g.subs||[],rev=subs.reduce((a,x)=>a+(x.revenue||0),0),pr=subs.reduce((a,x)=>a+(x.profit||0),0);
-  h+=`<tr style="font-weight:700"><td><a href="#" class="click" data-hg-popup="${g.holding}">${g.name}</a></td><td>${g.status==='active'?'aktiv seit Jahr '+g.founded_year:'aufgelöst Jahr '+(g.dissolved_year??'?')}</td><td class="num">${nf(rev)} CHF</td><td class="num">${nf(pr)} CHF</td><td class="num">${nf(g.cash)} CHF (Holding)</td></tr>`;
-  subs.forEach(x=>{h+=`<tr><td style="padding-left:1.5em">${x.name}</td><td>${x.active?'Tochter':'geschlossen'}</td><td class="num">${nf(x.revenue)} CHF</td><td class="num">${nf(x.profit)} CHF</td><td class="num">${nf(x.cash)} CHF</td></tr>`})});
- t.innerHTML=h+'</tbody>';t.querySelectorAll('[data-hg-popup]').forEach(a=>a.onclick=e=>{e.preventDefault();openHoldingPopup(a.dataset.hgPopup)});}
- const l=$('#fi-group-log');if(!l)return;const log=(D.holding_log||[]).filter(r=>typeof inRange!=='function'||inRange(r.year)).slice(-200).reverse();
- l.innerHTML=log.length?'<thead><tr><th>Jahr</th><th>Holding</th><th>Ereignis</th><th class="num">Betrag</th></tr></thead><tbody>'+log.map(r=>`<tr><td>${r.year??''}</td><td>${((D.holding_groups||[]).find(g=>g.holding===r.holding)||{}).name||r.holding||''}</td><td>${r.details||r.action||''}</td><td class="num">${r.amount!=null?nf(r.amount)+' CHF':''}</td></tr>`).join('')+'</tbody>':'<tbody><tr><td>Keine Geldflüsse im Zeitraum.</td></tr></tbody>'}
 function renderFinance(){renderProfitUse();renderFirmCash();renderHoldings();renderFinanceHoldings();renderRndMoney('fi-rnd');lines('fi-labor',[{label:'Offene Stellen',get:x=>x.open_positions},{label:'Abgeworben',get:x=>x.poached_workers},{label:'Lohnniveau',get:x=>x.wage_index_mean,axis:'y2'}]);lines('fi-negative',byGroup('negative_interest_',r=>r.negative_interest_cost||0,'chf'),{fmt:'chf'});lines('fi-debt',byGroup('debt_',r=>Math.max(0,-(r.cash||0)),'chf',true),{fmt:'chf'});lines('fi-interest',byGroup('interest_cost_',r=>r.interest_cost||0,'chf'),{fmt:'chf'});
  const s=sys(),restr=y=>D.events.filter(e=>e.year===y&&e.event==='restructuring').length;
  chart('fi-churn',{type:'bar',data:{labels:s.map(x=>x.year),datasets:[{label:'Eintritte',data:s.map(x=>x.market_entries),backgroundColor:pal()[0]+'bb'},{label:'Konkurse',data:s.map(x=>x.bankruptcies),backgroundColor:css('--bad')+'bb'},{label:'Sanierungen',data:s.map(x=>restr(x.year)),backgroundColor:pal()[3]+'bb'},{type:'line',label:'Strategiewechsel',data:s.map(x=>x.strategy_changes),borderColor:pal()[4],pointRadius:0}]},options:{scales:{x:{grid:{display:false}}}}});
  lines('fi-hhi',[{label:'HHI',get:x=>x.market_concentration}])}
-function renderLaws(){const laws=(D.laws||[]).filter(l=>l.year<=range.to);
- const badge=v=>v==='Folge erkennbar'?'<span class="badge ok">Folge erkennbar</span>':v==='keine klare Folge erkennbar'?'<span class="badge">keine klare Folge erkennbar</span>':'<span class="badge">Folgen noch unklar</span>';
- $('#st-laws').innerHTML='<thead><tr><th class="num">Jahr</th><th>Gesetz</th><th>Beurteilung</th><th>Was sich verändert hat</th></tr></thead><tbody>'+(laws.length?laws.map(l=>`<tr><td class="num">${l.year}</td><td>${esc(l.title_de)}</td><td>${badge(l.verdict)}<br><small>${l.years_observed} Jahre beobachtet</small></td><td>${l.findings.length?l.findings.map(f=>`${esc(f.label_de)}: ${['offences','offences_detected'].includes(f.metric)?nf(f.before,1)+' → '+nf(f.after,1):pct(f.before)+' → '+pct(f.after)}`).join('<br>'):'—'}</td></tr>`).join(''):`<tr><td colspan="4">${empty('Bis zu diesem Jahr wurde kein neues Gesetz erlassen.')}</td></tr>`)+'</tbody>'}
-function renderState(){renderLaws();renderPatentOffences();$('#st-ledger').innerHTML=ledgerHtml();const s=sys();$('#st-kpis').innerHTML=[kpi('Steuern',chf(sumBy(s,'taxes')),'im Zeitraum'),kpi('Straftaten',nf(sumBy(s,'offences')),nf(sumBy(s,'offences_detected'))+' entdeckt'),kpi('Bussen',chf(sumBy(s,'fines'))),kpi('Vergiftungen',nf(sumBy(s,'poisonings'))),kpi('Übernahmen',nf(sumBy(s,'takeovers')),nf(sumBy(s,'takeovers_blocked'))+' verboten'),kpi('Zerschlagungen',nf(sumBy(s,'breakups')))].join('');
+function renderState(){renderStatePage();renderPatentOffences();$('#st-ledger').innerHTML=ledgerHtml();const s=sys();
  chart('st-off',{type:'bar',data:{labels:s.map(x=>x.year),datasets:[{label:'Begangen',data:s.map(x=>x.offences),backgroundColor:pal()[3]+'99'},{label:'Entdeckt',data:s.map(x=>x.offences_detected),backgroundColor:css('--bad')+'cc'}]},options:{scales:{x:{grid:{display:false}}}}});
- lines('st-money',[{label:'Steuern',get:x=>x.taxes},{label:'Bussen',get:x=>x.fines}],{fmt:'chf'});
- chart('st-fear',{type:'bar',data:{labels:s.map(x=>x.year),datasets:[{label:'Vergiftungen',data:s.map(x=>x.poisonings),backgroundColor:css('--bad')+'cc',yAxisID:'y'},{type:'line',label:'Angst (Nachfrageminus)',data:s.map(x=>x.fear),borderColor:pal()[4],pointRadius:0,yAxisID:'y2'}]},options:{scales:{x:{grid:{display:false}},y:{ticks:{precision:0}},y2:{position:'right',grid:{display:false},...fmtAxis('pct')}}}});
  chart('st-tko',{type:'bar',data:{labels:s.map(x=>x.year),datasets:[{label:'Übernahmen',data:s.map(x=>x.takeovers),backgroundColor:pal()[0]+'bb'},{label:'Verboten',data:s.map(x=>x.takeovers_blocked),backgroundColor:pal()[1]+'bb'},{label:'Zerschlagungen',data:s.map(x=>x.breakups),backgroundColor:pal()[4]+'bb'}]},options:{scales:{x:{grid:{display:false}}}}});
  const e=evs().filter(x=>['offence_detected','poisoning','takeover','breakup'].includes(x.event)).reverse();
  $('#st-table').innerHTML='<thead><tr><th>Jahr</th><th>Art</th><th>Firma</th><th>Details</th></tr></thead><tbody>'+(e.length?e.map(x=>`<tr class="click" data-firm="${esc(x.firm)}"><td>${x.year}</td><td>${esc(EVENT[x.event])}</td><td>${actorLabel(x.firm)}</td><td>${esc(pretty(x.details))}</td></tr>`).join(''):`<tr><td colspan="4">${empty('Keine Urteile oder Eingriffe im Zeitraum.')}</td></tr>`)+'</tbody>';wireFirmLinks($('#st-table'))}
@@ -1178,8 +1228,8 @@ $('#flow').addEventListener('click',e=>{if(e.target.id==='flow')closeFlow()});
   catch(err){wait.innerHTML='Keine Antwort vom Chat-Server. Läuft <code>python -m market_sim.serve</code> und ist das Sprachmodell erreichbar?'}
   finally{$('#chat-send').disabled=false;input.focus()}}})();
 const VIEWS={chronicle:renderChronicle,map:renderMap,overview:renderOverview,market:()=>{renderMarket();renderPeople();renderStructure()},firms:renderFirms,compare:renderCompare,chain:renderChain,finance:renderFinance,statements:renderStatements,banks:renderBankTab,stocks:renderStocks,state:renderState,rnd:renderRnd,couriers:renderCouriers,events:renderEvents};
-function render(){destroy();VIEWS[S.tab]()}
-const start=readHash();range={from:start.from,to:start.to};syncRange();S.fmFirm=start.firm;showTab(start.tab||'overview');if(S.tab==='firms'&&S.fmFirm)$('#fm-detail').scrollIntoView({block:'start'});viewHistory.push(viewSnapshot());viewIndex=0;viewReady=true;history.replaceState({dashboardView:0},'',viewHash());history.scrollRestoration='manual';backState();
+function render(){destroy();VIEWS[S.tab]();syncFirmWindow()}
+const start=readHash();range={from:start.from,to:start.to};syncRange();S.fmFirm=S.lastFirm=start.firm;showTab(start.tab||'overview');viewHistory.push(viewSnapshot());viewIndex=0;viewReady=true;history.replaceState({dashboardView:0},'',viewHash());history.scrollRestoration='manual';backState();
 __SEARCH__
 __TABLE_FILTERS__
 __EXPORT__

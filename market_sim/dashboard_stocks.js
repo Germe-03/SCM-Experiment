@@ -127,7 +127,7 @@ function renderStockExplorer(){
   opts.plugins.tooltip.mode='index';opts.plugins.tooltip.intersect=false;opts.interaction={mode:'index',intersect:false};
   if(eff==='year')opts.plugins.tooltip.callbacks.title=its=>its.length?'Jahr '+D.stocks.years[points[its[0].dataIndex]]:'';
   if(!norm&&withIndex)opts.scales.y2={position:'right',grid:{display:false},title:{display:true,text:'Indexstand'},...fmtAxis()};
-  opts.plugins.legend={display:true,labels:{boxWidth:10,font:{size:11}}};
+  opts.plugins.legend={display:true,labels:{font:{size:11}}};
   chart('ex-chart',{type:'line',data:{labels:points.map(i=>eff==='year'?'Jahr '+D.stocks.years[i]:stockLabel(i,eff)),datasets},options:opts});
   const s=exStats(raw),u=item.type==='s'?' CHF':item.type==='e'?'':' %',fx=item.type==='s'?price:v=>nf(v,2);
   statsEl.innerHTML=s?'<b>'+esc(item.label)+'</b>: Letzter Wert '+fx(s.last)+u+' · Veränderung '+(s.change==null?'–':growth(s.change,v=>(v>=0?'+':'')+nf(v*100,1)+' %'))+' · Hoch '+fx(s.high)+u+' · Tief '+fx(s.low)+u:'<b>'+esc(item.label)+'</b>: keine Werte im gewählten Zeitraum.'};

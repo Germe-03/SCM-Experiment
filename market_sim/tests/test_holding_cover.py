@@ -111,6 +111,20 @@ def test_holding_sells_chronically_losing_daughter():
     assert any(event["event"] == "holding_sold" for event in state.events)
     assert runner.env.runtimes["wholesaler_03"].active
 
+    # Ein hoher Umsatz bringt nicht mehr als die Kapazität wert ist, sonst lohnt sich Kaufen und Weiterverkaufen.
+    runner_cap, state_cap = _runner()
+    group_cap = _form_group(runner_cap, state_cap, ["wholesaler_02", "wholesaler_03"])
+    _set_revenue_and_cash(runner_cap, state_cap, firm_ids, 1e12)
+    runner_cap.holding_groups.avg_revenue = lambda _state, _firm_id: 1e12
+    runner_cap.env.runtimes["wholesaler_03"].consecutive_loss_years = 5
+    before = group_cap.cash
+
+    runner_cap.holding_groups.after_sweep(runner_cap, state_cap, 2)
+
+    worth = runner_cap.state_actor.capacity_value(runner_cap, "wholesaler_03")
+    assert 0 < worth < 0.2 * 1e12
+    assert group_cap.cash - before == pytest.approx(worth)
+
     runner_two, state_two = _runner()
     group_two = _form_group(runner_two, state_two, ["wholesaler_02"])
     _set_revenue_and_cash(

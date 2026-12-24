@@ -5,7 +5,7 @@ const D = JSON.parse(html.match(/<script id="dashboard-data" type="application\/
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
 scripts.forEach(s => new vm.Script(s));
 const source = scripts[0], nodes = new Map(), charts = new Map();
-const $ = id => {if (!nodes.has(id)) nodes.set(id, {value:'',querySelectorAll:()=>[],querySelector:()=>null,scrollIntoView(){}}); return nodes.get(id)};
+const $ = id => {if (!nodes.has(id)) nodes.set(id, {value:"",querySelectorAll:()=>[],querySelector:()=>null,addEventListener(){},showModal(){this.open=true},close(){this.open=false},innerHTML:""}); return nodes.get(id)};
 const range = {from: 1, to: 2}, S = {fmStage:new Set(['bank']),fmStatus:'all',fmSort:['profit',-1],tab:'firms'};
 const periods=['week','month'].map(period=>({dataset:{period},setAttribute(){}}));
 const context = {D, S, range, $, store:{get:(k,d)=>d,set(){}}, actorLabel:id=>D.firms[id]?.name||id, $$: selector => selector==='#sx-period button'?periods:[],
@@ -88,7 +88,7 @@ const link={dataset:{bank:'B1'}};
 context.linkRoot={querySelectorAll:()=>[link]};
 vm.runInContext('wireBankLinks(linkRoot)',context);
 link.onclick({preventDefault(){},stopPropagation(){}});
-assert.equal(S.fmFirm,'bank:B1'); assert.equal(S.tab,'firms');
+assert.equal(S.fmFirm,'bank:B1'); assert.ok($('#firm-window').open,'bank opens in the window above the current tab');
 const count=Object.keys(D.firms).length;
 D.firms.B1={...D.firms[ids[0]],id:'B1'};
 assert.equal(vm.runInContext("bankActors()['bank:B1'].stage",context),'bank');
