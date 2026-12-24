@@ -152,3 +152,23 @@ def test_dominant_firm_must_sell_a_site():
     assert "tessin" not in firm.extra_regions
     spin = [e for e in state.events if e["event"] == "spin_off"]
     assert spin and runner.network.firm(spin[-1]["firm"]).region == "tessin"
+
+
+@pytest.mark.parametrize("single_site", [True, False])
+def test_dominant_firm_with_one_site_sells_part_of_it(single_site):
+    runner, state = _runner()
+    actor = runner.state_actor
+    actor.cfg = actor.cfg.model_copy(update={"breakup_single_site": single_site})
+    firm = runner.network.firm("retailer_01")
+    firm.extra_regions.clear()
+    state.events.clear()
+    capacity, share = firm.capacity, {firm.id: 0.9}
+    actor._break_up(runner, state, "retailer", list(runner.network.firms_in("retailer")), share, 1, 10)
+    spin = [e for e in state.events if e["event"] == "spin_off"]
+    assert bool(spin) == single_site
+    if single_site:
+        rival = runner.network.firm(spin[-1]["firm"])
+        assert rival.region == firm.region
+        assert rival.capacity + firm.capacity == capacity and rival.capacity > 0
+    else:
+        assert firm.capacity == capacity

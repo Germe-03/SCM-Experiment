@@ -807,6 +807,9 @@ class StateConfig(ConfigModel):
     block_share: float = Field(default=0.35, ge=0, le=1)
     breakup_share: float = Field(default=0.5, ge=0, le=1)
     breakup_fraction: float = Field(default=0.3, gt=0, lt=1)
+    # Off: a dominant firm with one site is never broken up. On, it must sell part of that site;
+    # measured over 25 years this costs bankruptcies and service level (docs/todos.md).
+    breakup_single_site: bool = False
 
 
 class ResearchProjectConfig(ConfigModel):

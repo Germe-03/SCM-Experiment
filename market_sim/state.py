@@ -401,9 +401,15 @@ class StateActor:
         for firm in active:
             if share.get(firm.id, 0.0) <= cfg.breakup_share or not env.runtimes[firm.id].active:
                 continue
-            if geo is None or not firm.extra_regions:
+            if geo is None:
                 continue
-            region = firm.extra_regions.pop()
+            if firm.extra_regions:
+                region, what = firm.extra_regions.pop(), "Standort"
+            elif cfg.breakup_single_site and firm.capacity > 1:
+                # One site only: part of it goes to a new competitor next door.
+                region, what = firm.region, "Teil von Standort"
+            else:
+                continue
             moved = max(1, round(firm.capacity * cfg.breakup_fraction))
             firm.capacity = max(1, firm.capacity - moved)
             moved_machines = round(firm.machine_capacity * cfg.breakup_fraction)
@@ -414,4 +420,4 @@ class StateActor:
             spin = runner.spin_off(firm, state, region, moved, moved_machines, moved_staff)
             self.stats["breakups"] += 1
             state.events.append({"year": year, "day": day, "firm": firm.id, "event": "breakup",
-                                 "details": f"Marktanteil {share[firm.id]:.0%}, Standort {region} an {spin} verkauft"})
+                                 "details": f"Marktanteil {share[firm.id]:.0%}, {what} {region} an {spin} verkauft"})

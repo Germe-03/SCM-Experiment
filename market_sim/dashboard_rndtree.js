@@ -10,28 +10,15 @@ function rndIcon(kind){
 }
 // Teilt eine Beschriftung auf höchstens drei kurze Zeilen auf.
 function rndWrap(label,max){
- const text=String(label||''),limit=Math.max(1,Number(max)||16),parts=[];
- let token='';
- for(let i=0;i<text.length;i++){
-  const ch=text.charAt(i);
-  if(ch===' '||ch==='\n'){
-   if(token){parts.push(token);token=''}
-  }else{
-   token+=ch;
-   if(ch==='-'){parts.push(token);token=''}
-  }
+ const limit=Math.max(1,Number(max)||16),lines=[];
+ // Nach Leerzeichen und nach Bindestrichen darf umgebrochen werden.
+ for(const part of String(label||'').split(/\s+|(?<=-)/).filter(Boolean)){
+  const last=lines[lines.length-1],joined=last==null?part:last+(last.endsWith('-')?'':' ')+part;
+  if(last!=null&&(joined.length<=limit||lines.length===3))lines[lines.length-1]=joined;
+  else lines.push(part)
  }
- if(token)parts.push(token);
- const lines=[];
- parts.forEach(part=>{
-  const last=lines.length-1;
-  if(last>=0&&lines[last].length+1+part.length<=limit)lines[last]+=' '+part;
-  else if(lines.length<2)lines.push(part);
-  else lines[2]+=(lines[2]?' ':'')+part
- });
  if(!lines.length)lines.push('');
- if(lines[2]&&lines[2].length>limit+4)lines[2]=lines[2].slice(0,Math.max(0,limit+3))+'…';
- return lines
+ return lines.map(line=>line.length>limit+4?line.slice(0,limit+3)+'…':line)
 }
 // Zeichnet den Forschungsbaum als interaktives SVG.
 function rndSkillSvg(tree,opts){
@@ -67,7 +54,7 @@ function rndSkillSvg(tree,opts){
   const classes='rt-link'+(path?' rt-onpath':'')+(selected&&!path?' rt-dim':'');
   // Senkrecht über mehrere Zeilen: seitlich ausweichen, sonst läuft die Linie durch andere Stufen.
   const detour=Math.abs(a.x-b.x)<1&&Math.abs(to.row-from.row)>1,side=dy>0?17:-17;
-  const d=detour?'M'+n(a.x+26)+' '+n(a.y+side)+' C'+n(a.x+72)+' '+n(a.y+side*3)+' '+n(b.x+72)+' '+n(b.y-side*3)+' '+n(b.x+26)+' '+n(b.y-side):Math.abs(a.y-b.y)<1?'M'+n(x1)+' '+n(y1)+' L'+n(x2)+' '+n(y2):'M'+n(x1)+' '+n(y1)+' C'+n((x1+x2)/2)+' '+n(y1)+' '+n((x1+x2)/2)+' '+n(y2)+' '+n(x2)+' '+n(y2);
+  const d=detour?'M'+n(a.x+26)+' '+n(a.y+side)+' C'+n(a.x+52)+' '+n(a.y+side*3)+' '+n(b.x+52)+' '+n(b.y-side*3)+' '+n(b.x+26)+' '+n(b.y-side):Math.abs(a.y-b.y)<1?'M'+n(x1)+' '+n(y1)+' L'+n(x2)+' '+n(y2):'M'+n(x1)+' '+n(y1)+' C'+n((x1+x2)/2)+' '+n(y1)+' '+n((x1+x2)/2)+' '+n(y2)+' '+n(x2)+' '+n(y2);
   svg+='<path class="'+classes+'" data-edge="'+esc(edge.from)+'>'+esc(edge.to)+'" data-done="'+(done?'true':'false')+'" d="'+d+'"/>'
  });
  stages.forEach(stage=>{

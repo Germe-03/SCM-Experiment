@@ -42,7 +42,7 @@ def write_dashboard_html(data: dict, path: str | Path) -> Path:
             .replace("__BOTTLENECKS__", Path(__file__).with_name("dashboard_bottlenecks.js").read_text(encoding="utf-8"))
             .replace("__LOOK__", "\n".join(Path(__file__).with_name(name).read_text(encoding="utf-8") for name in (
                 "dashboard_legend.js", "dashboard_stakes.js", "dashboard_holding_finance.js",
-                "dashboard_commodity.js", "dashboard_rndmodel.js", "dashboard_rndtree.js", "dashboard_state.js")))
+                "dashboard_commodity.js", "dashboard_chronicle.js", "dashboard_rndmodel.js", "dashboard_rndtree.js", "dashboard_state.js")))
             .replace("__SEARCH__", Path(__file__).with_name("dashboard_search.js").read_text(encoding="utf-8"))
             .replace("__CONTRACTS__", Path(__file__).with_name("dashboard_contracts.js").read_text(encoding="utf-8"))
             .replace("__HOLDINGS__", Path(__file__).with_name("dashboard_holdings.js").read_text(encoding="utf-8"))
@@ -184,8 +184,13 @@ body:has(dialog[open]){overflow:hidden}
 .sg-firm{display:grid;grid-template-columns:minmax(120px,190px) minmax(120px,1fr) 170px 110px;gap:14px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);color:var(--ink);font:inherit;font-size:13px;padding:8px 6px;cursor:pointer}.sg-firm:hover{background:var(--soft)}.sg-firm>span:nth-of-type(2){color:var(--muted)}.sg-firm b{text-align:right;font-variant-numeric:tabular-nums}.sg-strip{width:100%;height:auto}@media(max-width:700px){.sg-firm{grid-template-columns:1fr auto}.sg-strip{grid-column:1/-1}}
 .sg-time{position:relative;height:44px;margin:14px 8px 20px;border-bottom:2px solid var(--line)}.sg-pin{position:absolute;bottom:-13px;transform:translateX(-50%);width:24px;height:24px;border-radius:50%;background:var(--brand);color:var(--brand-ink);font-size:12px;font-weight:700;display:grid;place-items:center}.sg-axis-first,.sg-axis-last{position:absolute;top:0;color:var(--muted);font-size:12px}.sg-axis-first{left:0}.sg-axis-last{right:0}.sg-axis-first::before,.sg-axis-last::before{content:"Jahr "}
 .sg-laws{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}.sg-law{position:relative;font-size:13px;padding-left:52px}.sg-law h3{margin:0;font-size:14px}.sg-law p{margin:2px 0 8px;color:var(--muted)}.sg-law-number{position:absolute;left:16px;top:14px;width:24px;height:24px;border-radius:50%;background:var(--brand);color:var(--brand-ink);font-weight:700;font-size:12px;display:grid;place-items:center}.sg-finding{display:grid;gap:2px;margin-top:10px}.sg-finding span:first-child{color:var(--muted)}
+@media(min-width:601px) and (max-width:1280px){.tools .tool-text{display:none}.tools{gap:8px}.top .tabs button{padding-left:6px;padding-right:6px;font-size:13.5px}}@media(max-width:1280px){.top .tabs{scrollbar-width:none}}@media(max-width:600px){.top .tools{gap:3px}main .kpis,#firm-window .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.kpi{padding:12px}}
+#firm-window .detail-head{gap:8px 10px;align-items:center}#firm-window .detail-head h2{font-size:20px}#firm-window .detail-head .btn{padding:6px 11px;font-size:13.5px}#firm-window .kpis{grid-template-columns:repeat(auto-fit,minmax(138px,1fr))}
+.cr-list{list-style:none;margin:14px 0 0;padding:0}.cr-year{display:grid;grid-template-columns:64px minmax(0,1fr);gap:18px;padding:16px 0;border-top:1px solid var(--line)}.cr-when{text-align:right;border-right:3px solid var(--line);padding-right:14px}.cr-year.good .cr-when{border-color:var(--good)}.cr-year.bad .cr-when{border-color:var(--bad)}.cr-when small{display:block;color:var(--muted);font-size:12px}.cr-when b{font-size:24px;line-height:1.1}
+.cr-facts{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--muted)}.cr-facts em{font-style:normal}.cr-facts .up{color:var(--good)}.cr-facts .down,.cr-facts .bad{color:var(--bad)}.cr-lead{margin:6px 0;font-weight:600;max-width:85ch}.cr-body ul{margin:0;padding-left:18px;max-width:85ch}.cr-body li{margin:3px 0}.cr-body a{color:inherit;text-decoration-color:var(--brand)}
+#ev-table td:last-child{white-space:normal;min-width:280px}
 .cm-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}.cm-tile{border:1px solid var(--line);border-radius:12px;padding:12px 14px}.cm-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.cm-head h4{margin:0;font-size:14px}.cm-head b{font-variant-numeric:tabular-nums}.cm-tile small{display:block;min-height:17px;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cm-svg{display:block;width:100%;height:auto;margin:6px 0}.cm-line{fill:none;stroke:var(--brand);stroke-width:1.8;stroke-linejoin:round}.cm-base{stroke:var(--muted);stroke-opacity:.5}.cm-min{fill:var(--good)}.cm-max{fill:var(--bad)}.cm-hit:hover{fill:var(--ink);fill-opacity:.12}.cm-foot{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)}
+.cm-svg{display:block;width:100%;height:auto;margin:6px 0}.cm-line{fill:none;stroke:var(--brand);stroke-width:1.8;stroke-linejoin:round}.cm-base{stroke:var(--muted);stroke-opacity:.5}.cm-min{fill:var(--good)}.cm-max{fill:var(--bad)}.cm-hit:hover{fill:var(--ink);fill-opacity:.12}.cm-foot{white-space:nowrap;display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)}
 .sg-more summary{cursor:pointer;font-weight:600}.sg-more>div{margin-top:14px}.sg-more .card{border:0;padding:0;box-shadow:none}.flow-head{display:flex;gap:8px;align-items:center}.flow-head h3{margin:0;margin-right:auto}
 #flow text:not([fill]){fill:currentColor}.flow-node[tabindex]{cursor:pointer}.flow-node.off{opacity:.4}.flow-node[tabindex]:hover rect,.flow-node:focus rect{stroke-width:3.5}.flow-node:focus{outline:none}
 #flow-detail h4{margin:6px 0}.flow-row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(80px,1fr) 7.5em;gap:12px;align-items:center;padding:5px 0;border-top:1px solid var(--line)}
@@ -202,8 +207,8 @@ body:has(dialog[open]){overflow:hidden}
    <button class="btn" id="range-next" title="Späterer Zeitraum" aria-label="Späterer Zeitraum">›</button>
    <select id="range-quick" aria-label="Schnellwahl Zeitraum"><option value="">Schnellwahl</option><option value="all">Alle Jahre</option><option value="10">Letzte 10</option><option value="20">Letzte 20</option></select>
    <button class="btn" id="search-open" aria-haspopup="dialog" aria-controls="quick-search" aria-keyshortcuts="/ Control+k" title="Suchen (/ oder Strg+K)">⌕<span class="tool-text"> Suchen</span></button>
-   <button class="btn" id="glossary-open" aria-label="Begriffe erklärt" aria-haspopup="dialog">?<span class="tool-text"> Begriffe</span></button>
-   <button class="btn" id="theme" aria-label="Hell oder dunkel umschalten">◐<span class="tool-text"> Darstellung</span></button>
+   <button class="btn" id="glossary-open" title="Begriffe erklärt" aria-label="Begriffe erklärt" aria-haspopup="dialog">?<span class="tool-text"> Begriffe</span></button>
+   <button class="btn" id="theme" title="Hell oder dunkel" aria-label="Hell oder dunkel umschalten">◐<span class="tool-text"> Darstellung</span></button>
   </div>
  </div>
  <nav class="tabs" role="tablist" aria-label="Bereiche">
@@ -573,7 +578,13 @@ $('#structure').addEventListener('scroll',()=>{if(viewReady&&!restoringView)view
 
 // --- charts --------------------------------------------------------------
 const charts=[];
-function destroy(){while(charts.length)charts.pop().destroy()}
+function destroy(){forgetCharts();while(charts.length)charts.pop().destroy()}
+// Charts are built when they come near the screen: building all of a page at once made opening a firm slow.
+const pendingCharts=new Map();
+const chartWatcher=window.IntersectionObserver?new IntersectionObserver(seen=>seen.forEach(s=>{if(s.isIntersecting)buildPendingChart(s.target)}),{rootMargin:'400px',scrollMargin:'400px'}):null;
+function buildPendingChart(el){const build=pendingCharts.get(el);if(!build)return;pendingCharts.delete(el);chartWatcher.unobserve(el);build()}
+function forgetCharts(root){for(const el of [...pendingCharts.keys()])if(!root||root.contains(el)){pendingCharts.delete(el);chartWatcher.unobserve(el)}}
+window.addEventListener('beforeprint',()=>[...pendingCharts.keys()].forEach(buildPendingChart));
 function chart(id,cfg){const el=document.getElementById(id);if(!el)return;const old=window.Chart?.getChart(el);if(old){old.destroy();const k=charts.indexOf(old);if(k>=0)charts.splice(k,1)}
  // Skip cards that another view replaced and hid; animating thousands of points takes seconds.
  if(el.closest('.card')?.style?.display==='none')return;const heavy=cfg.data.datasets.reduce((n,d)=>n+(d.data?.length||0),0)>3000;el.setAttribute('role','img');el.setAttribute('aria-label',el.closest('.card')?.querySelector('h3')?.textContent||id);
@@ -581,7 +592,7 @@ function chart(id,cfg){const el=document.getElementById(id);if(!el)return;const 
  Chart.defaults.color=css('--muted');Chart.defaults.borderColor=css('--line');Chart.defaults.font.family='system-ui,-apple-system,Segoe UI,sans-serif';
  const o=cfg.options||{};Chart.defaults.locale='de-CH';cfg.options={responsive:true,maintainAspectRatio:false,animation:heavy||matchMedia('(prefers-reduced-motion: reduce)').matches?false:{duration:250},interaction:{mode:'index',intersect:false},...o,
   plugins:{...o.plugins,legend:{display:cfg.data.datasets.length>1,align:'start',...o.plugins?.legend,labels:{...legendLabels(),...o.plugins?.legend?.labels}},tooltip:{itemSort:(a,b)=>b.parsed.y-a.parsed.y,...o.plugins?.tooltip}}};
- applyUnits(id,cfg);charts.push(new Chart(el,cfg))}
+ applyUnits(id,cfg);const build=()=>charts.push(new Chart(el,cfg));if(!chartWatcher){build();return}pendingCharts.set(el,build);chartWatcher.unobserve(el);chartWatcher.observe(el)}
 // Hover mode for side-by-side stacks: the bar nearest to the mouse decides which stack is shown.
 if(window.Chart)Chart.Interaction.modes.stack=(chart,e,opts,useFinal)=>{const near=Chart.Interaction.modes.nearest(chart,e,{axis:'x',intersect:false},useFinal);if(!near.length)return[];
  const i=near[0].index,key=d=>d.stack??'',st=key(chart.data.datasets[near[0].datasetIndex]);
@@ -715,7 +726,7 @@ function bankActors(){if(bankActors.cache)return bankActors.cache;const actors={
 // A firm, bank or courier opens in a window above the current tab. S.fmFirm says which one, null = closed.
 function showActor(id){navigateView(()=>{hideStructure();S.fmFirm=S.lastFirm=bankActors()['bank:'+id]?'bank:'+id:id;S.flow=null;if($('#flow').open)$('#flow').close();syncFirmWindow();$('#firm-window').scrollTop=0})}
 function closeActor(){navigateView(()=>{S.fmFirm=null;syncFirmWindow()})}
-function destroyIn(root){for(let i=charts.length-1;i>=0;i--)if(charts[i].canvas&&root.contains(charts[i].canvas))charts.splice(i,1)[0].destroy()}
+function destroyIn(root){forgetCharts(root);for(let i=charts.length-1;i>=0;i--)if(charts[i].canvas&&root.contains(charts[i].canvas))charts.splice(i,1)[0].destroy()}
 function syncFirmWindow(){const w=$('#firm-window'),id=S.fmFirm;
  $$('#fm-table tr[data-actor]').forEach(r=>r.classList.toggle('current',r.dataset.actor===id));
  if(!id){destroyIn(w);$('#fm-detail').innerHTML='';if(w.open)w.close();return}
@@ -823,7 +834,7 @@ function renderFirmDetail(){const root=$('#fm-detail');destroyIn(root);const id=
  // KPI year: the last one in the range in which the firm was still active.
  const kl=[...y].reverse().find(r=>activeInYear(f,r.year))||l,rowOf=p=>p.yearly.find(r=>r.year===kl.year)||{};
  const ref=(label,key,fmt)=>kpi(label,fmt(kl[key]),...peerNote(f,kl.year,p=>rowOf(p)[key],fmt));
- root.innerHTML=`<div class="card"><div class="detail-head"><button class="btn" data-close-actor aria-label="Detailansicht schliessen">✕</button><h2>${esc(f.name)}</h2><span class="badge">${stageLabel(f)}</span><span class="badge">${esc(catLabel(f))}${f.importer?' · Import':''}</span><span class="badge">${esc(REGION[f.region]||f.region||'')}</span>${status(f)}<button class="btn" id="fd-statements">Abschluss öffnen</button><button class="btn ${inCmp?'':'primary'}" id="fd-cmp" style="margin-left:auto">${inCmp?'Aus Vergleich entfernen':'Zum Vergleich hinzufügen'}</button></div>
+ root.innerHTML=`<div class="card"><div class="detail-head"><button class="btn" data-close-actor aria-label="Detailansicht schliessen">✕</button><h2>${esc(f.name)}</h2><span class="badge">${stageLabel(f)}</span><span class="badge">${esc(catLabel(f))}${f.importer?' · Import':''}</span><span class="badge">${esc(REGION[f.region]||f.region||'')}</span>${status(f)}<button class="btn" id="fd-statements" style="margin-left:auto">Abschluss öffnen</button><button class="btn ${inCmp?'':'primary'}" id="fd-cmp">${inCmp?'Aus Vergleich entfernen':'+ Vergleich'}</button></div>
  <div class="kpis">${kpi('Gewinn im Zeitraum',chf(firmProfit(id)),...peerNote(f,kl.year,p=>firmProfit(p.id),chf))}${ref('Cash am Ende','cash',chf)}${ref('Reputation','reputation',pct)}${ref('Qualität','average_quality',pct)}${ref('Auslastung','capacity_utilization',pct)}${ref('Marktanteil','market_share',pct)}${ref('Lieferquote','service_level',pct)}</div>
  ${firmBankLine(id)}<div class="grid"><div class="card wide"><h3>Umsatz und Kosten pro Jahr</h3><p class="hint">Fahre über eine Säule für die Kostenarten. Klicke auf ein Jahr, um zu sehen, wohin das Geld floss.</p><div class="chart"><canvas id="fd-cost"></canvas></div></div>
  <div class="card"><h3>Cash (Wochenschnitt)</h3><div class="chart"><canvas id="fd-cash"></canvas></div></div><div class="card"><h3>Lager und Rückstand (Wochenschnitt)</h3><div class="chart"><canvas id="fd-stock"></canvas></div></div>
@@ -1071,7 +1082,7 @@ function renderEvents(){const all=evs();const counts=Object.create(null);all.for
  $('#ev-all').onclick=()=>{S.evTypes=new Set(types);renderEvents()};$('#ev-none').onclick=()=>{S.evTypes=new Set();renderEvents()};
  const q=$('#ev-search').value.trim().toLowerCase();
  const rows=all.filter(e=>S.evTypes.has(e.event)&&(!q||fname(e.firm).toLowerCase().includes(q)||String(e.details).toLowerCase().includes(q))).reverse();
- $('#ev-table').innerHTML='<thead><tr><th class="num">Jahr</th><th class="num">Tag</th><th>Art</th><th>Firma</th><th>Details</th></tr></thead><tbody>'+(rows.length?rows.map(e=>`<tr${e.firm?` class="click" data-firm="${esc(e.firm)}"`:''}><td class="num">${e.year}</td><td class="num">${e.day}</td><td>${esc(EVENT[e.event]||e.event)}</td><td>${actorLabel(e.firm)}</td><td>${esc(pretty(e.details))}${eventExtra(e)}</td></tr>`).join(''):`<tr><td colspan="5">${empty('Keine Ereignisse für diese Auswahl. Wähle mehr Arten oder ändere die Suche.')}</td></tr>`)+'</tbody>';
+ $('#ev-table').innerHTML='<thead><tr><th class="num">Jahr</th><th class="num">Tag</th><th>Art</th><th>Firma</th><th>Details</th></tr></thead><tbody>'+(rows.length?rows.map((e,i)=>`<tr${i>=S.evLimit?' hidden':''}${e.firm?` class="click" data-firm="${esc(e.firm)}"`:''}><td class="num">${e.year}</td><td class="num">${e.day}</td><td>${esc(EVENT[e.event]||e.event)}</td><td>${actorLabel(e.firm)}</td><td>${esc(pretty(e.details))}${eventExtra(e)}</td></tr>`).join(''):`<tr><td colspan="5">${empty('Keine Ereignisse für diese Auswahl. Wähle mehr Arten oder ändere die Suche.')}</td></tr>`)+'</tbody>';
  $('#ev-more').hidden=rows.length<=S.evLimit;$('#ev-more').textContent=`Weitere anzeigen (${nf(rows.length-S.evLimit)} übrig)`;$('#ev-more').onclick=()=>{S.evLimit+=200;renderEvents()};wireFirmLinks($('#ev-table'))}
 $('#ev-search').oninput=()=>{S.evLimit=200;renderEvents()};$('#fm-search').oninput=()=>renderFirms();
 
@@ -1129,8 +1140,6 @@ function renderPeople(){const rows=(D.classes||[]).filter(r=>r.year<=range.to);i
  <div class="kpis">${kpi('Personen',nf(r.persons))}${kpi('Einheiten pro Person und Jahr',nf(r.units_per_person,0))}${kpi('Höchstpreis',nf(r.max_price,2)+' CHF')}${kpi('Gekauft',pct(r.purchase_rate))}${kpi('Bezahlter Preis',nf(r.avg_price_paid,2)+' CHF')}</div><p class="hint">Kategorien: ${esc(shares)}</p>
  <div class="grid">${ps.map(p=>`<div class="card"><div style="display:flex;gap:12px;align-items:center"><div aria-hidden="true" style="width:48px;height:48px;border-radius:50%;background:${p.gender==='woman'?pal()[6]:pal()[2]};color:#fff;display:grid;place-items:center;font-weight:700">${esc(p.first_name[0]+p.surname[0])}</div><div><b>${esc(p.first_name)} ${esc(p.surname)}</b>, ${p.age}<br><small>${esc(p.job)} · ${esc(REGION[p.region]||p.region||'')}</small></div></div>
  <p style="margin:10px 0 4px">«${esc(p.priority_de)}»</p><p class="hint">Einkommen ${nf(p.monthly_income_range[0])}–${nf(p.monthly_income_range[1])} CHF pro Monat · trinkt ${HABIT[p.drinking_habit]||p.drinking_habit} · kauft oft ${esc(pretty(p.typical_brand))}</p></div>`).join('')}</div></div>`}
-function renderChronicle(){const c=(D.texts||{}).chronicle||{};const yrs=Object.keys(c).map(Number).filter(inRange).sort((a,b)=>b-a);
- $('#ch-list').innerHTML=yrs.length?yrs.map(y=>`<div class="card" style="margin-bottom:12px"><h3>Jahr ${y} ${c[y].checked?'<span class="badge ok">Zahlen geprüft</span>':'<span class="badge">Kurzfassung aus den Fakten</span>'}</h3><p style="margin:0">${esc(pretty(c[y].text))}</p></div>`).join(''):empty(Object.keys(c).length?'Keine Einträge im gewählten Zeitraum.':'Dieses Dashboard enthält keine Chronik. Erstelle es erneut ohne --no-texts.')}
 // Money flow of one firm in one year as a circular flow: the firm in the middle, its partners around it.
 const FLOW_REASON={Zuckersteuer:'Zuckersteuer auf Softdrinks, steckt im Stückpreis',Pfandsystem:'Pfand auf Flaschen und Dosen',Gewinnsteuer:'Gewinnsteuer auf den Jahresgewinn',Alkoholsteuer:'Alkoholsteuer, steckt im Rohstoffpreis',Zoll:'Zoll auf importierte Ware',Schuldenschnitt:'Die Bank erlässt Schulden, damit die letzte Firma der Stufe bleibt',Patentgebühr:'Gebühr für ein Patent (einmalig)',Verrechnungssteuer:'Verrechnungssteuer (35 %) auf die Dividende, geht an den Bund'};
 const FLOW_CF={dividende_an:'Anteil am Gewinn für Beteiligte',dividende_von:'Anteil am Gewinn einer Beteiligung',kapital_von:'neues Eigenkapital',beteiligung:'Kauf eines Anteils',beteiligung_verkauft:'Verkauf eines Anteils',uebernahme:'Kaufpreis samt übernommenen Schulden',uebernommen:'Kasse geht an den Käufer'};

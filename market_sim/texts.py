@@ -575,6 +575,7 @@ def template_chronicle(
                 sentence = _safe_format(picker.pick(kind_group["many"]), zeit=zeit,
                                         liste=f"{names[0]} und {names[1]}",
                                         anzahl=words.get(count, "mehrere"))
+                sentence = re.sub(r"\b([Bb]ei|[Vv]on|[Mm]it) mehrere ", r"\1 mehreren ", sentence)
         else:
             sentence = _event_sentence(data, event, picker, zeit)
         sentences.append(sentence)

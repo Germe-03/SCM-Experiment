@@ -49,10 +49,12 @@ function installExports(){
  function update(){
   document.querySelectorAll('.table-wrap,.chart').forEach(box=>{
    const table=box.querySelector('table'),canvas=box.querySelector('canvas');
-   const getChart=()=>window.Chart?.getChart(canvas)||canvas?.offlineChart;
+   // Diagramme ausserhalb des Bildes sind noch nicht gebaut: Beim Speichern nachholen.
+   const waiting=()=>typeof pendingCharts!=='undefined'&&pendingCharts.has(canvas);
+   const getChart=()=>{if(waiting())buildPendingChart(canvas);return window.Chart?.getChart(canvas)||canvas?.offlineChart};
    const anchor=table&&box.previousElementSibling?.matches('.filter-summary')?box.previousElementSibling:box;
    const old=box.exportTools;
-   if(table?!table.querySelector('tbody td:not([colspan])'):!canvas||!getChart()){
+   if(table?!table.querySelector('tbody td:not([colspan])'):!canvas||!(waiting()||getChart())){
     old?.remove();return;
    }
    if(old?.isConnected&&old.target===(table||canvas))return;
@@ -66,6 +68,7 @@ function installExports(){
      e.stopPropagation();
      const heading=box.parentElement.querySelector(':scope > h3,:scope > summary,:scope > h2')||box.closest('.card,section')?.querySelector('h3,h2');
      const title=heading?.textContent.trim()||'Markt',name=title.replace(/[\\/:*?"<>|]/g,'-')+'_'+range.from+'-'+range.to;
+     if(!table)getChart();
      if(icon==='png')exportPng(canvas,title,name);
      else exportCsv(table?exportTableRows(table):exportChartRows(getChart()),name);
     };group.append(b);

@@ -97,7 +97,7 @@ function commodityTile(rows, name, scale) {
   '<circle class="cm-max" cx="' + x(stats.maxYear).toFixed(1) + '" cy="' + y(stats.max).toFixed(1) + '" r="2.5"></circle>' +
   hits +
   '</svg>' +
-  '<div class="cm-foot"><span>tief ' + esc(minText) + ' · Jahr ' + esc(minYearText) + '</span><span>hoch ' + esc(maxText) + ' · Jahr ' + esc(maxYearText) + '</span></div>' +
+  '<div class="cm-foot"><span>tief ' + esc(minText) + ' · J. ' + esc(minYearText) + '</span><span>hoch ' + esc(maxText) + ' · J. ' + esc(maxYearText) + '</span></div>' +
   '</article>';
 }
 

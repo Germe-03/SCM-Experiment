@@ -264,6 +264,21 @@ def test_dashboard_shows_bottlenecks(tmp_path):
     assert 'id="bn-grid"' in html and "renderBottlenecks();" in html
 
 
+def test_dashboard_chronicle_sentences_and_links():
+    script = '''
+const vm=require("vm"),fs=require("fs"),assert=require("assert");
+const c=vm.createContext({esc:s=>s.replace(/&/g,"&amp;"),D:{system:[{year:1,total_profit:100,bankruptcies:0},
+ {year:2,total_profit:150,bankruptcies:0},{year:3,total_profit:90,bankruptcies:1}]}});
+for(const f of ["chronicle","rndtree"])vm.runInContext(fs.readFileSync(process.argv[1]+"/dashboard_"+f+".js","utf8"),c);
+assert.equal(c.chronicleSentences("Gewinn 1.68 Mia. CHF; aktiv waren 36 Firmen. In St. Gallen seit Jahr 5. Der Rest.").length,3);
+const h=c.chronicleLinks("Aare Laden 2 & Aare Laden, Aare Ladenbau",[["Aare Laden 2","b"],["Aare Laden","a"]]);
+assert.equal((h.match(/<a /g)||[]).length,2);assert(h.includes("&amp;")&&h.endsWith("Aare Ladenbau"));
+assert.deepEqual([1,2,3].map(y=>c.chronicleMood(y)),["","good","bad"]);
+assert.equal(c.rndWrap("Moderne Getränke-Abfüllanlage",16).join("|"),"Moderne|Getränke-|Abfüllanlage");
+'''
+    subprocess.run(["node", "-e", script, str(Path(__file__).parents[1])], check=True)
+
+
 def test_dashboard_state_and_research_model():
     node = shutil.which("node")
     if node is None:
